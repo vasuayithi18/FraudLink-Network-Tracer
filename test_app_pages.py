@@ -1,8 +1,13 @@
 """
 test_app_pages.py
 -----------------
-Automated test script verifying the data processing, model inference,
-graph generation, and report generation backing all 8 pages of the Streamlit application.
+Automated test suite verifying the complete 6-section academic pipeline backing the Streamlit application:
+1. Overview: Data loading, cleaning audit, executive summaries.
+2. Data Preprocessing: Distance metrics (Euclidean, Manhattan, Cosine), StandardScaler, and Scaling Impact.
+3. Clustering Analysis: K-Means, K-Medoids (PAM), Hierarchical (Ward/Complete/Average/Single), DBSCAN, Elbow, Dendrogram.
+4. Dimensionality Reduction: PCA, t-SNE, UMAP, and 3-way comparative projections.
+5. Anomaly & Pattern Detection: Isolation Forest, LOF, Explainability, Association Rules (Apriori & FP-Growth), Ego-network.
+6. Evaluation & Results: Validation metrics, comparative benchmarking, and stability analysis.
 """
 
 import os
@@ -12,33 +17,37 @@ import pandas as pd
 
 from preprocessing.loader import load_dataset, get_dataset_summary, clean_dataset
 from preprocessing.feature_engineering import extract_account_features, get_feature_names
-from preprocessing.scaler import scale_features
+from preprocessing.scaler import scale_features, compute_sample_distance_metrics
 
-from models.clustering import compute_elbow_curve, run_kmeans, run_dbscan, run_hierarchical, compute_hierarchical_linkage
-from models.anomaly import run_isolation_forest, run_lof
-from models.evaluation import evaluate_clusters, compare_all_models
-
-from network.graph_builder import build_transaction_graph, get_graph_summary
-from network.tracer import get_account_investigation, trace_transaction_paths, detect_suspicious_network_patterns
-from network.network_viz import create_network_plotly, create_ego_network_plotly
+from models.clustering import (
+    compute_elbow_curve, run_kmeans, run_kmedoids, run_dbscan,
+    run_hierarchical, compute_hierarchical_linkage, compare_scaling_effect
+)
+from models.anomaly import run_isolation_forest, run_lof, explain_account_anomaly
+from models.pattern_mining import (
+    discretize_transactions_for_arm, encode_transaction_baskets,
+    run_apriori_rules, run_fpgrowth_rules
+)
+from models.evaluation import evaluate_clusters, compare_all_models, run_clustering_stability_analysis
 
 from visualization.model_plots import (
     plot_elbow_curve, plot_dendrogram_matplotlib,
     plot_anomaly_score_distribution, plot_clusters_2d_scatter
 )
 from visualization.dimensionality_reduction import (
-    compute_pca, compute_tsne, plot_pca_vs_tsne_side_by_side
+    compute_pca, compute_tsne, compute_umap, plot_dim_reduction_comparison
 )
-from reports.reporter import generate_forensic_investigation_report, export_report_to_csv
+from network.graph_builder import build_transaction_graph
+from network.network_viz import create_ego_network_plotly
 
 
-def test_all_pages():
+def run_complete_academic_app_pipeline():
     print("==================================================")
-    print("   FRAUDLINK + NETWORK TRACER - WEB APP TESTS     ")
+    print("  FRAUDLINK: ACADEMIC 6-SECTION PIPELINE TESTS    ")
     print("==================================================\n")
     
-    # Page 1 & 2 backend test
-    print("[Testing Page 1 & 2: Dataset Loading & Overview]")
+    # Section 1: Overview & Data Ingestion
+    print("[Section 1: Overview & Data Ingestion]")
     csv_path = "data/paysim_sample.csv"
     if not os.path.exists(csv_path):
         csv_path = "data/transactions.csv"
@@ -46,79 +55,111 @@ def test_all_pages():
     df_raw = load_dataset(csv_path, sample_size=3000)
     df_clean, audit = clean_dataset(df_raw)
     summary = get_dataset_summary(df_clean)
-    assert summary["total_rows"] > 0, "Page 1 summary rows failed"
-    print(f"  ✓ Overview & Explorer: {summary['total_rows']} rows, ${summary['total_volume']:,.2f} volume.")
+    assert summary["total_rows"] > 0
+    print(f"  ✓ Loaded {summary['total_rows']} rows, {summary['total_unique_accounts']} accounts.")
     
-    # Page 3 backend test
-    print("\n[Testing Page 3: Preprocessing & Scaling]")
-    features_df, ground_truth = extract_account_features(df_clean)
+    # Section 2: Data Exploration, Distance Metrics & Scaling
+    print("\n[Section 2: Preprocessing, Distance Metrics & Scaling]")
+    raw_features_df, ground_truth = extract_account_features(df_clean)
     feature_cols = get_feature_names()
-    scaled_df, scaler = scale_features(features_df, feature_cols)
-    assert scaled_df.shape[1] == 18, f"Expected 18 features, got {scaled_df.shape[1]}"
-    print(f"  ✓ Preprocessing: {scaled_df.shape[0]} accounts with {scaled_df.shape[1]} scaled features.")
-    
-    # Page 4 backend test
-    print("\n[Testing Page 4: Machine Learning Analysis]")
+    scaled_df, scaler = scale_features(raw_features_df, feature_cols)
     X = scaled_df.values
-    ml_results = {
-        "K-Means": run_kmeans(X, n_clusters=4),
-        "DBSCAN": run_dbscan(X, eps=1.5, min_samples=5),
-        "Hierarchical": run_hierarchical(X, n_clusters=4, sample_limit=1000),
-        "Isolation Forest": run_isolation_forest(X, contamination=0.03),
-        "Local Outlier Factor": run_lof(X, contamination=0.03)
-    }
-    comparison_table = compare_all_models(X, ml_results, ground_truth=ground_truth)
-    assert len(comparison_table) == 5, "Expected 5 models in comparison table"
-    print(f"  ✓ ML Analysis: All 5 models evaluated. Flagged outliers: {comparison_table['Flagged Outliers'].tolist()}")
+    raw_X = raw_features_df[feature_cols].values
+    assert scaled_df.shape[1] == 18
     
-    # Page 5 backend test
-    print("\n[Testing Page 5: Network Tracer & Graph Intelligence]")
-    anomaly_ids = set(scaled_df.index[ml_results["Isolation Forest"]["flags"] == -1])
-    anomaly_scores = dict(zip(scaled_df.index, ml_results["Isolation Forest"]["scores"]))
+    dist_res = compute_sample_distance_metrics(X[0], X[1])
+    assert dist_res["euclidean_distance"] >= 0
+    assert dist_res["manhattan_distance"] >= 0
     
-    G = build_transaction_graph(df_clean, anomaly_candidates=anomaly_ids, anomaly_scores=anomaly_scores, max_edges=1000)
-    g_summary = get_graph_summary(G)
-    assert g_summary["num_nodes"] > 0, "Graph failed to build nodes"
+    scale_cmp = compare_scaling_effect(raw_X, X, n_clusters=3)
+    assert scale_cmp["unscaled"]["inertia"] > 0
+    print(f"  ✓ Preprocessing & distance metrics verified. 18 features scaled.")
     
-    test_node = list(anomaly_ids)[0] if anomaly_ids else list(G.nodes())[0]
-    inv = get_account_investigation(G, test_node)
-    assert inv is not None, "Account investigation failed"
+    # Section 3: Clustering Analysis (All 4 algorithms)
+    print("\n[Section 3: Clustering Analysis (4 Algorithms)]")
+    km = run_kmeans(X, n_clusters=4)
+    kmed = run_kmedoids(X, n_clusters=3, metric="euclidean")
+    hac = run_hierarchical(X, n_clusters=3, linkage_method="ward")
+    db = run_dbscan(X, eps=1.5, min_samples=5)
     
-    fig_net = create_network_plotly(G, focus_account=test_node, max_nodes=50)
-    assert fig_net is not None, "Network Plotly figure failed"
-    fig_ego = create_ego_network_plotly(G, center_account=test_node, radius=1)
-    assert fig_ego is not None, "Ego Network Plotly figure failed"
-    print(f"  ✓ Network Tracer: Graph ({g_summary['num_nodes']} nodes, {g_summary['num_edges']} edges) and Plotly visuals generated.")
+    assert len(km["labels"]) == len(X)
+    assert len(kmed["labels"]) == len(X)
+    assert len(hac["labels"]) == len(X)
+    assert len(db["labels"]) == len(X)
     
-    # Page 6 backend test
-    print("\n[Testing Page 6: Anomaly Detection & Forensic Explainability]")
-    report_df = generate_forensic_investigation_report(features_df, ml_results, top_n=50)
-    assert not report_df.empty, "Report dataframe should not be empty"
-    print(f"  ✓ Anomaly Detection: Generated {len(report_df)} suspect profiles with forensic explanations.")
+    elbow = compute_elbow_curve(X, k_range=range(2, 5))
+    dendro_mat = compute_hierarchical_linkage(X, method="ward", sample_size=50)
+    assert len(elbow["inertias"]) == 3
+    assert dendro_mat.shape[0] == 49
+    print(f"  ✓ K-Means, K-Medoids, Hierarchical, DBSCAN, Elbow, and Dendrogram verified.")
     
-    # Page 7 backend test
-    print("\n[Testing Page 7: PCA vs t-SNE]")
+    # Section 4: Dimensionality Reduction (PCA, t-SNE, UMAP)
+    print("\n[Section 4: Dimensionality Reduction (PCA, t-SNE, UMAP)]")
     pca_data = compute_pca(X, n_components=2)
-    tsne_data = compute_tsne(X, n_components=2, perplexity=25.0, max_samples=800)
-    fig_dim = plot_pca_vs_tsne_side_by_side(
-        pca_data, tsne_data,
-        account_ids=list(scaled_df.index),
-        labels=ml_results["K-Means"]["labels"],
-        anomaly_flags=ml_results["Isolation Forest"]["flags"]
-    )
-    assert fig_dim is not None, "PCA vs t-SNE figure failed"
-    print(f"  ✓ PCA vs t-SNE: PCA variance {pca_data['total_variance_explained']*100:.1f}%, t-SNE points {len(tsne_data['sample_indices'])}.")
+    tsne_data = compute_tsne(X, n_components=2, perplexity=25.0, max_samples=500)
+    umap_data = compute_umap(X, n_components=2, n_neighbors=15, max_samples=500)
     
-    # Page 8 backend test
-    print("\n[Testing Page 8: Investigation Reports & CSV Export]")
-    csv_str = export_report_to_csv(report_df)
-    assert len(csv_str) > 100, "CSV export failed"
-    print(f"  ✓ Reports: Successfully exported {len(csv_str)} characters of investigation CSV dossier.")
+    assert pca_data["coords"].shape == (len(X), 2)
+    assert tsne_data["coords"].shape[1] == 2
+    assert umap_data["coords"].shape[1] == 2
+    
+    fig_3way = plot_dim_reduction_comparison(
+        pca_data, tsne_data, umap_data,
+        list(scaled_df.index), km["anomaly_flags"]
+    )
+    assert fig_3way is not None
+    print(f"  ✓ PCA ({pca_data['total_variance_explained']*100:.1f}%), t-SNE, and UMAP verified.")
+    
+    # Section 5: Anomaly & Pattern Detection (iForest, LOF, ARM, Ego-Net)
+    print("\n[Section 5: Anomaly & Pattern Detection]")
+    iso = run_isolation_forest(X, contamination=0.03)
+    lof = run_lof(X, contamination=0.03)
+    assert iso["outlier_count"] > 0
+    assert lof["outlier_count"] > 0
+    
+    flagged_acc = scaled_df.index[iso["flags"] == -1][0]
+    exps = explain_account_anomaly(scaled_df, raw_features_df, flagged_acc)
+    assert len(exps) > 0
+    
+    # Association Rule Mining
+    baskets = discretize_transactions_for_arm(df_clean)
+    encoded_baskets = encode_transaction_baskets(baskets)
+    itemsets_ap, rules_ap = run_apriori_rules(encoded_baskets, min_support=0.08, min_confidence=0.3)
+    itemsets_fp, rules_fp = run_fpgrowth_rules(encoded_baskets, min_support=0.08, min_confidence=0.3)
+    assert len(itemsets_ap) > 0
+    assert len(itemsets_fp) > 0
+    
+    # Ego-Network
+    G = build_transaction_graph(df_clean)
+    fig_ego = create_ego_network_plotly(G, flagged_acc, max_neighbors=10)
+    assert fig_ego is not None
+    print(f"  ✓ Anomaly detection, ARM (Apriori & FP-Growth), and Ego-network verified.")
+    
+    # Section 6: Evaluation & Results
+    print("\n[Section 6: Evaluation & Results]")
+    all_models = {
+        "K-Means": km,
+        "K-Medoids": kmed,
+        "Hierarchical": hac,
+        "DBSCAN": db,
+        "Isolation Forest": iso,
+        "Local Outlier Factor": lof
+    }
+    comp_df = compare_all_models(X, all_models)
+    assert len(comp_df) == 6
+    
+    stab = run_clustering_stability_analysis(X, k=3, n_runs=3)
+    assert "mean_silhouette" in stab
+    print(f"  ✓ Master Benchmark ({len(comp_df)} models) & Stability ({stab['stability_level']}) verified.")
     
     print("\n==================================================")
-    print("   >>> ALL 8 WEB APP MODULE TESTS PASSED! <<<    ")
+    print("   ALL 6 ACADEMIC SECTIONS VERIFIED SUCCESSFULLY! ")
     print("==================================================")
 
 
+def test_app_pages():
+    run_complete_academic_app_pipeline()
+
+
 if __name__ == "__main__":
-    test_all_pages()
+    run_complete_academic_app_pipeline()

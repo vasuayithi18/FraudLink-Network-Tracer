@@ -260,7 +260,8 @@ def create_network_plotly(
 def create_ego_network_plotly(
     G: nx.DiGraph,
     center_account: str,
-    radius: int = 1
+    radius: int = 1,
+    max_neighbors: int = 50
 ) -> go.Figure:
     """
     Generate an Ego-Network centered on a single target account.
@@ -287,10 +288,16 @@ def create_ego_network_plotly(
         ego_nodes.update(next_frontier)
         current_frontier = next_frontier
         
+    if len(ego_nodes) > max_neighbors + 1:
+        # Keep center account and top max_neighbors by degree
+        neighbors = [n for n in ego_nodes if n != acc]
+        neighbors.sort(key=lambda n: G.degree(n), reverse=True)
+        ego_nodes = {acc}.union(set(neighbors[:max_neighbors]))
+        
     sub_G = G.subgraph(ego_nodes).copy()
     return create_network_plotly(
         sub_G,
         focus_account=acc,
-        max_nodes=100,
-        title=f"Ego Network for Suspect Account: {acc}"
+        max_nodes=max_neighbors + 5,
+        title=f"Ego Network for Account: {acc}"
     )

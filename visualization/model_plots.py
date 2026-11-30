@@ -110,7 +110,8 @@ def plot_dendrogram_matplotlib(
     linkage_matrix: np.ndarray,
     title: str = "Hierarchical Clustering Dendrogram",
     max_d: Optional[float] = None,
-    p: int = 30
+    p: int = 30,
+    linkage_method: str = "ward"
 ) -> plt.Figure:
     """
     Render a clean hierarchical clustering tree (dendrogram) using Matplotlib.
@@ -132,7 +133,7 @@ def plot_dendrogram_matplotlib(
     
     ax.set_title(title, color=TEXT_COLOR, fontsize=14, pad=15)
     ax.set_xlabel("Account Cluster / Leaf Size", color=TEXT_COLOR, fontsize=11)
-    ax.set_ylabel("Ward Linkage Distance", color=TEXT_COLOR, fontsize=11)
+    ax.set_ylabel(f"{linkage_method.capitalize()} Linkage Distance", color=TEXT_COLOR, fontsize=11)
     ax.tick_params(colors=TEXT_COLOR)
     for spine in ax.spines.values():
         spine.set_color("#4A5568")

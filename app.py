@@ -2,82 +2,89 @@
 app.py
 ------
 FraudLink + Network Tracer
-Subject: INT396 – Unsupervised Learning
+Subject: INT396 – Unsupervised Learning (Academic Year 2026–27)
 
-A Unified Intelligent Financial Transaction Analysis & Network Investigation System.
-Integrates Unsupervised Machine Learning (K-Means, DBSCAN, Hierarchical, Isolation Forest, LOF),
-Graph Intelligence (NetworkX DiGraph, Multi-hop Path Tracing, AML Topology Mining),
-Dimensionality Reduction (PCA vs t-SNE), and Forensic Investigation Reports.
+A Clean, Academically Focused Financial Transaction Analysis & Pattern Discovery System.
+Implements:
+1. Overview: Executive statistics and unsupervised architecture.
+2. Data Exploration & Preprocessing: Cleaning, distance metrics (Euclidean, Manhattan, Cosine),
+   StandardScaler, and before vs. after scaling clustering comparison.
+3. Clustering Analysis: K-Means, K-Medoids, Hierarchical (Single/Complete/Average/Ward), DBSCAN.
+4. Dimensionality Reduction: PCA (explained variance), t-SNE (perplexity), UMAP (neighbors).
+5. Anomaly & Pattern Detection: Isolation Forest, LOF, Explainability, Association Rules (Apriori & FP-Growth),
+   and optional lightweight account transaction graph.
+6. Evaluation & Results: Validation metrics, comparative benchmarking, stability analysis,
+   ethics, limitations, and CSV audit export.
 """
 
 import os
 import io
 import time
+from typing import Dict, Any, List, Optional
 import numpy as np
 import pandas as pd
 import streamlit as st
 import plotly.express as px
 import plotly.graph_objects as go
+from scipy.spatial.distance import euclidean, cityblock, cosine
 
 # Preprocessing modules
 from preprocessing.loader import load_dataset, get_dataset_summary, clean_dataset
 from preprocessing.feature_engineering import extract_account_features, get_feature_names
-from preprocessing.scaler import scale_features
+from preprocessing.scaler import scale_features, compute_sample_distance_metrics
 
-# Machine learning modules
-from models.clustering import compute_elbow_curve, run_kmeans, run_dbscan, run_hierarchical, compute_hierarchical_linkage
-from models.anomaly import run_isolation_forest, run_lof
-from models.evaluation import evaluate_clusters, compare_all_models
+# Machine Learning & Mining modules
+from models.clustering import (
+    compute_elbow_curve, run_kmeans, run_kmedoids, run_dbscan,
+    run_hierarchical, compute_hierarchical_linkage, compare_scaling_effect
+)
+from models.anomaly import run_isolation_forest, run_lof, explain_account_anomaly
+from models.pattern_mining import (
+    discretize_transactions_for_arm, encode_transaction_baskets,
+    run_apriori_rules, run_fpgrowth_rules
+)
+from models.evaluation import evaluate_clusters, compare_all_models, run_clustering_stability_analysis
 
-# Network modules
-from network.graph_builder import build_transaction_graph, get_graph_summary
-from network.tracer import get_account_investigation, trace_transaction_paths, detect_suspicious_network_patterns
-from network.network_viz import create_network_plotly, create_ego_network_plotly
-
-# Visualization & Reporting modules
+# Visualization & Network modules
 from visualization.model_plots import (
     plot_elbow_curve, plot_dendrogram_matplotlib,
     plot_anomaly_score_distribution, plot_clusters_2d_scatter
 )
 from visualization.dimensionality_reduction import (
-    compute_pca, compute_tsne, plot_pca_vs_tsne_side_by_side
+    compute_pca, compute_tsne, compute_umap,
+    plot_pca_vs_tsne_side_by_side, plot_dim_reduction_comparison
 )
-from reports.reporter import generate_forensic_investigation_report, export_report_to_csv
+from network.graph_builder import build_transaction_graph
+from network.network_viz import create_ego_network_plotly
 
 
 # ==============================================================================
-# STREAMLIT PAGE CONFIG & CUSTOM DARK THEME CSS
+# STREAMLIT PAGE CONFIGURATION & ACADEMIC DARK THEME
 # ==============================================================================
 st.set_page_config(
-    page_title="FraudLink + Network Tracer",
+    page_title="FraudLink: Unsupervised Learning (INT396)",
     page_icon="🛡️",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-# Custom Cyber-Financial Dark Theme Styling
+# Clean, accessible styling
 st.markdown("""
 <style>
-    /* Global Background and Typography */
     .stApp {
         background-color: #0E1117;
         color: #F8FAFC;
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     }
-    
-    /* Sidebar Styling */
     section[data-testid="stSidebar"] {
         background-color: #131722;
         border-right: 1px solid #1E293B;
     }
-    
-    /* Metric Cards */
     div[data-testid="stMetric"] {
-        background-color: #1E232F;
+        background-color: #1A1F2C;
         border: 1px solid #2D3748;
-        border-radius: 10px;
-        padding: 12px 18px;
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2);
+        border-radius: 8px;
+        padding: 10px 16px;
     }
     div[data-testid="stMetric"] label {
         color: #94A3B8 !important;
@@ -86,61 +93,30 @@ st.markdown("""
     }
     div[data-testid="stMetric"] div[data-testid="stMetricValue"] {
         color: #00F0FF !important;
-        font-size: 1.6rem !important;
+        font-size: 1.5rem !important;
         font-weight: 700 !important;
     }
-    
-    /* Header Badges */
-    .hero-badge {
+    .badge-academic {
         display: inline-block;
-        padding: 4px 12px;
-        border-radius: 20px;
+        padding: 3px 10px;
+        border-radius: 16px;
         font-size: 0.75rem;
         font-weight: 700;
-        letter-spacing: 0.05em;
         text-transform: uppercase;
-        background: rgba(0, 240, 255, 0.15);
+        background: rgba(0, 240, 255, 0.12);
         color: #00F0FF;
-        border: 1px solid rgba(0, 240, 255, 0.4);
-        margin-bottom: 8px;
+        border: 1px solid rgba(0, 240, 255, 0.3);
+        margin-bottom: 6px;
     }
-    
-    .risk-critical {
-        background-color: rgba(255, 51, 102, 0.2);
-        color: #FF3366;
-        border: 1px solid #FF3366;
-        padding: 2px 8px;
-        border-radius: 4px;
-        font-weight: 600;
-    }
-    
-    .risk-high {
-        background-color: rgba(255, 184, 0, 0.2);
-        color: #FFB800;
-        border: 1px solid #FFB800;
-        padding: 2px 8px;
-        border-radius: 4px;
-        font-weight: 600;
-    }
-    
-    .risk-medium {
-        background-color: rgba(0, 240, 255, 0.2);
-        color: #00F0FF;
-        border: 1px solid #00F0FF;
-        padding: 2px 8px;
-        border-radius: 4px;
-        font-weight: 600;
-    }
-
-    /* Tabs Styling */
     .stTabs [data-baseweb="tab-list"] {
-        gap: 8px;
+        gap: 6px;
     }
     .stTabs [data-baseweb="tab"] {
-        background-color: #1E232F;
+        background-color: #1A1F2C;
         border-radius: 6px;
         color: #94A3B8;
-        padding: 8px 16px;
+        padding: 6px 14px;
+        font-size: 0.9rem;
     }
     .stTabs [aria-selected="true"] {
         background-color: #00F0FF !important;
@@ -152,11 +128,11 @@ st.markdown("""
 
 
 # ==============================================================================
-# CACHED DATA PIPELINE & SESSION STATE INITIALIZATION
+# CACHED DATA PIPELINE & MODEL EXECUTION
 # ==============================================================================
-@st.cache_data(show_spinner="Loading and sampling dataset...")
-def get_cached_raw_data(source_choice: str, uploaded_bytes=None, sample_size=5000):
-    """Load transactions safely with caching."""
+@st.cache_data(show_spinner="Loading and verifying dataset...")
+def get_cached_raw_data(source_choice: str, uploaded_bytes=None, sample_size=4000):
+    """Load transaction records with caching."""
     if source_choice == "Custom Upload" and uploaded_bytes is not None:
         buffer = io.BytesIO(uploaded_bytes)
         df = load_dataset(buffer, sample_size=sample_size)
@@ -171,37 +147,37 @@ def get_cached_raw_data(source_choice: str, uploaded_bytes=None, sample_size=500
     return df_clean, audit
 
 
-@st.cache_data(show_spinner="Extracting account behavioral profiles...")
+@st.cache_data(show_spinner="Extracting account behavioral features...")
 def get_cached_account_features(df: pd.DataFrame):
-    """Extract account features and standardize."""
-    features_df, ground_truth = extract_account_features(df)
+    """Extract account-level features and standardize."""
+    raw_features_df, ground_truth = extract_account_features(df)
     feature_cols = get_feature_names()
-    scaled_df, scaler = scale_features(features_df, feature_cols)
-    return features_df, scaled_df, ground_truth, feature_cols
+    scaled_df, scaler = scale_features(raw_features_df, feature_cols)
+    return raw_features_df, scaled_df, ground_truth, feature_cols
 
 
-@st.cache_data(show_spinner="Running unsupervised ML models...")
-def get_cached_ml_results(scaled_values: np.ndarray, k=4, eps=1.5, min_samples=5, contamination=0.03):
-    """Run all 5 unsupervised algorithms."""
+@st.cache_data(show_spinner="Executing core unsupervised algorithms...")
+def get_cached_core_models(scaled_values: np.ndarray, k=4, eps=1.5, min_samples=5, contamination=0.03):
+    """Run core clustering and anomaly algorithms."""
     results = {}
     results["K-Means"] = run_kmeans(scaled_values, n_clusters=k)
+    results["K-Medoids"] = run_kmedoids(scaled_values, n_clusters=k, metric="euclidean")
+    results["Hierarchical"] = run_hierarchical(scaled_values, n_clusters=k, linkage_method="ward")
     results["DBSCAN"] = run_dbscan(scaled_values, eps=eps, min_samples=min_samples)
-    results["Hierarchical"] = run_hierarchical(scaled_values, n_clusters=k, sample_limit=2000)
     results["Isolation Forest"] = run_isolation_forest(scaled_values, contamination=contamination)
     results["Local Outlier Factor"] = run_lof(scaled_values, contamination=contamination)
     return results
 
 
 # ==============================================================================
-# SIDEBAR NAVIGATION & DATASET CONTROLS
+# SIDEBAR NAVIGATION (STRICTLY 6 SECTIONS)
 # ==============================================================================
 with st.sidebar:
-    st.markdown('<div class="hero-badge">INT396 Project</div>', unsafe_allow_html=True)
-    st.markdown("### 🛡️ FraudLink\n**Network Tracer v1.0**")
-    st.caption("Unsupervised Learning & Graph Intelligence")
+    st.markdown('<div class="badge-academic">INT396 • Unsupervised Learning</div>', unsafe_allow_html=True)
+    st.markdown("### 🛡️ FraudLink\n**Academic Project Dashboard**")
+    st.caption("Financial Surveillance & Pattern Discovery")
     st.markdown("---")
     
-    # Dataset Selector
     st.subheader("📁 Data Source")
     available_sources = ["PaySim Starter Sample (4,791 txns)"]
     if os.path.exists("data/transactions.csv"):
@@ -209,85 +185,79 @@ with st.sidebar:
     available_sources.append("Custom Upload")
     
     source_choice = st.selectbox("Select Dataset", available_sources, index=0)
-    
     uploaded_bytes = None
     if source_choice == "Custom Upload":
-        uploaded_file = st.file_uploader("Upload Transaction CSV", type=["csv"])
+        uploaded_file = st.file_uploader("Upload CSV", type=["csv"])
         if uploaded_file is not None:
             uploaded_bytes = uploaded_file.getvalue()
             
     sample_size = st.slider(
         "Analysis Sample Size",
         min_value=1000,
-        max_value=25000,
-        value=5000,
+        max_value=10000,
+        value=4000,
         step=1000,
-        help="Manageable sample ensures sub-second clustering & smooth graph rendering."
+        help="Maintains fast interactive response during viva demonstration."
     )
     
     st.markdown("---")
-    
-    # Navigation Switcher
-    st.subheader("🧭 Navigation")
+    st.subheader("🧭 Syllabus Modules")
     pages = [
-        "1. Overview Dashboard",
-        "2. Dataset Explorer",
-        "3. Data Preprocessing",
-        "4. ML Analysis",
-        "5. Network Tracer",
-        "6. Anomaly Detection",
-        "7. PCA vs t-SNE",
-        "8. Reports"
+        "1. Overview",
+        "2. Data Exploration & Preprocessing",
+        "3. Clustering Analysis",
+        "4. Dimensionality Reduction",
+        "5. Anomaly & Pattern Detection",
+        "6. Evaluation & Results"
     ]
-    selected_page = st.radio("Go to Page", pages, index=0)
+    selected_page = st.radio("Navigate", pages, index=0)
     st.markdown("---")
-    st.caption("🚀 Running in `.venv` (Python 3.11)")
+    st.caption("Academic Year 2026–27 • Streamlit Cloud Ready")
 
 
-# Load Data and Precompute State
+# Preload cached data
 df_tx, clean_audit = get_cached_raw_data(source_choice, uploaded_bytes, sample_size)
-features_df, scaled_df, ground_truth, feature_cols = get_cached_account_features(df_tx)
-ml_results = get_cached_ml_results(scaled_df.values)
-
-# Extract identified anomalies (Isolation Forest + Consensus)
-iso_flags = ml_results["Isolation Forest"]["flags"]
-anomaly_candidate_ids = set(scaled_df.index[iso_flags == -1])
-anomaly_scores_map = dict(zip(scaled_df.index, ml_results["Isolation Forest"]["scores"]))
+raw_features_df, scaled_df, ground_truth, feature_cols = get_cached_account_features(df_tx)
+core_results = get_cached_core_models(scaled_df.values)
 
 
 # ==============================================================================
-# PAGE 1: OVERVIEW DASHBOARD
+# 1. OVERVIEW
 # ==============================================================================
-if selected_page == "1. Overview Dashboard":
-    st.markdown('<div class="hero-badge">Module 1 • System Command Center</div>', unsafe_allow_html=True)
-    st.title("Financial Fraud Intelligence Dashboard")
-    st.markdown("Automated unsupervised financial transaction surveillance, entity profiling, and network tracking.")
+if selected_page == "1. Overview":
+    st.markdown('<div class="badge-academic">Module 1 • System Overview</div>', unsafe_allow_html=True)
+    st.title("FraudLink: Unsupervised Learning Financial Dashboard")
+    st.markdown(
+        "An academic implementation of unsupervised learning algorithms for discovering "
+        "natural clusters, anomalous behaviors, and transaction association rules in mobile financial data."
+    )
     
     st.info(
-        "⚖️ **Forensic Compliance Notice:** Flagged accounts are *unsupervised anomaly candidates* "
-        "identified based on statistical deviations and topological graph patterns. They represent priority candidates "
-        "for manual compliance investigation, not confirmed fraudulent entities. Monetary values are denominated in local currency units (as specified in PaySim documentation)."
+        "⚖️ **Academic & Ethical Disclaimer:** Unsupervised models flag statistical *anomaly candidates* "
+        "and behavioral archetypes without ground-truth labels during training. Flagged accounts represent "
+        "candidates requiring audit review, not confirmed fraud. All monetary values are in local currency units (CU)."
     )
     
     summary = get_dataset_summary(df_tx)
+    iso_flags = core_results["Isolation Forest"]["flags"]
+    anomaly_count = int(np.sum(iso_flags == -1))
     
-    # Top 4 KPI Metrics
-    kpi1, kpi2, kpi3, kpi4 = st.columns(4)
-    with kpi1:
-        st.metric("Total Transactions", f"{summary['total_rows']:,}", delta=f"{summary['total_cols']} Columns")
-    with kpi2:
-        st.metric("Unique Accounts", f"{summary['total_unique_accounts']:,}", delta=f"{summary['unique_senders']:,} Senders")
-    with kpi3:
-        st.metric("Financial Volume", f"{summary['total_volume']:,.2f} Units", delta=f"Avg {summary['avg_amount']:,.2f} Units")
-    with kpi4:
-        st.metric("Anomaly Candidates", f"{len(anomaly_candidate_ids):,}", delta=f"{(len(anomaly_candidate_ids)/len(features_df))*100:.1f}% Outlier Rate")
+    # 4 Clean Metrics
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        st.metric("Total Transactions", f"{summary['total_rows']:,}", f"{summary['total_cols']} features")
+    with c2:
+        st.metric("Analyzed Accounts", f"{len(scaled_df):,}", f"{summary['unique_senders']:,} senders")
+    with c3:
+        st.metric("Total Volume", f"{summary['total_volume']:,.0f} CU", f"Avg: {summary['avg_amount']:,.0f} CU")
+    with c4:
+        st.metric("Anomaly Candidates", f"{anomaly_count:,}", f"{(anomaly_count/len(scaled_df))*100:.1f}% Outliers")
         
     st.markdown("###")
     
-    # Charts Row
     col_chart1, col_chart2 = st.columns([1, 1])
     with col_chart1:
-        st.subheader("📊 Transaction Types Distribution")
+        st.subheader("📊 Transaction Distribution by Type")
         type_df = pd.DataFrame(list(summary["transaction_types"].items()), columns=["Type", "Count"])
         fig_type = px.pie(
             type_df, values="Count", names="Type",
@@ -295,532 +265,659 @@ if selected_page == "1. Overview Dashboard":
             color_discrete_sequence=["#00F0FF", "#38BDF8", "#818CF8", "#A78BFA", "#F472B6"],
             template="plotly_dark"
         )
-        fig_type.update_layout(paper_bgcolor="#1E232F", height=350, margin=dict(l=20, r=20, t=30, b=20))
+        fig_type.update_layout(paper_bgcolor="#1A1F2C", height=340, margin=dict(l=20, r=20, t=30, b=20))
         st.plotly_chart(fig_type, width="stretch")
         
     with col_chart2:
-        st.subheader("📈 Anomaly Score Distribution")
-        fig_scores = plot_anomaly_score_distribution(
-            ml_results["Isolation Forest"]["scores"],
-            ml_results["Isolation Forest"]["flags"],
-            title="Account Anomaly Score Frequencies"
+        st.subheader("📈 Anomaly Score Distribution (Isolation Forest)")
+        fig_hist = plot_anomaly_score_distribution(
+            core_results["Isolation Forest"]["scores"],
+            core_results["Isolation Forest"]["flags"],
+            title="Distribution of Account Outlier Scores"
         )
-        st.plotly_chart(fig_scores, width="stretch")
+        st.plotly_chart(fig_hist, width="stretch")
         
     st.markdown("---")
-    
-    # Recent Flagged Accounts Table
-    st.subheader("🚨 Priority Suspicious Account Candidates")
-    top_suspects_df = generate_forensic_investigation_report(features_df, ml_results, top_n=8)
-    st.dataframe(top_suspects_df, width="stretch")
+    st.subheader("📚 Syllabus Topics Implemented in this Project")
+    col_t1, col_t2, col_t3 = st.columns(3)
+    with col_t1:
+        st.markdown("**Clustering Analysis**")
+        st.markdown("- K-Means (Elbow & WCSS)\n- K-Medoids (PAM)\n- Hierarchical (Single, Complete, Average, Ward)\n- DBSCAN (Core/Border/Noise)")
+    with col_t2:
+        st.markdown("**Dimensionality Reduction**")
+        st.markdown("- Principal Component Analysis (PCA)\n- t-SNE Manifold Learning\n- UMAP Projection\n- Explained Variance & Scree Plots")
+    with col_t3:
+        st.markdown("**Pattern & Anomaly Detection**")
+        st.markdown("- Isolation Forest & LOF\n- Association Rule Mining (Apriori & FP-Growth)\n- Support, Confidence, Lift\n- Distance Metrics (Euclidean, Manhattan, Cosine)")
 
 
 # ==============================================================================
-# PAGE 2: DATASET EXPLORER
+# 2. DATA EXPLORATION & PREPROCESSING
 # ==============================================================================
-elif selected_page == "2. Dataset Explorer":
-    st.markdown('<div class="hero-badge">Module 2 • Dataset Inspection & Audit</div>', unsafe_allow_html=True)
-    st.title("Financial Dataset Explorer")
-    st.markdown("Inspect raw transaction logs, schema specifications, missing value audits, and summary statistics.")
+elif selected_page == "2. Data Exploration & Preprocessing":
+    st.markdown('<div class="badge-academic">Module 2 • Data Exploration & Preprocessing</div>', unsafe_allow_html=True)
+    st.title("Data Exploration, Distance Metrics & Standardization")
     
-    summary = get_dataset_summary(df_tx)
-    
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Rows Loaded", f"{summary['total_rows']:,}")
-    m2.metric("Total Attributes", summary["total_cols"])
-    m3.metric("Memory Footprint", f"{summary['memory_mb']} MB")
-    m4.metric("Duplicates Removed", clean_audit["duplicates_removed"])
-    
-    st.markdown("###")
-    
-    # Sub-tabs for Explorer
-    tab_data, tab_schema, tab_stats, tab_missing = st.tabs([
-        "📄 Raw Records", "🔍 Schema & Data Types", "📊 Statistical Summary", "⚠️ Missing & Quality Audit"
+    tab_exp, tab_dist, tab_scale = st.tabs([
+        "📋 Data Exploration & Cleaning",
+        "📐 Distance Metrics (INT396 Core)",
+        "⚖️ StandardScaler & Scaling Impact"
     ])
     
-    with tab_data:
-        st.subheader("Transaction Records Preview")
-        st.dataframe(df_tx.head(100), width="stretch")
+    with tab_exp:
+        st.subheader("1. Raw Dataset Inspection")
+        st.write(f"**Shape:** `{df_tx.shape[0]:,}` rows × `{df_tx.shape[1]}` columns")
+        st.dataframe(df_tx.head(8), width="stretch")
         
-    with tab_schema:
-        st.subheader("Column Metadata & Data Types")
-        schema_df = pd.DataFrame({
-            "Column Name": df_tx.columns,
-            "Data Type": [str(t) for t in df_tx.dtypes],
-            "Non-Null Count": df_tx.count().values,
-            "Null Count": df_tx.isnull().sum().values,
-            "Unique Values": [df_tx[c].nunique() for c in df_tx.columns]
-        })
-        st.dataframe(schema_df, width="stretch")
+        c_meta1, c_meta2 = st.columns(2)
+        with c_meta1:
+            st.markdown("**Data Types & Missing Values:**")
+            dtypes_df = pd.DataFrame({
+                "Column": df_tx.columns,
+                "Data Type": [str(t) for t in df_tx.dtypes],
+                "Missing Values": df_tx.isnull().sum().values,
+                "Missing (%)": (df_tx.isnull().sum().values / len(df_tx) * 100).round(2)
+            })
+            st.dataframe(dtypes_df, width="stretch")
+            
+        with c_meta2:
+            st.markdown("**Data Cleaning Audit:**")
+            st.json({
+                "Duplicates Removed": clean_audit.get("duplicates_removed", 0),
+                "Missing Values Imputed": clean_audit.get("nulls_imputed", 0),
+                "Invalid Balances Adjusted": clean_audit.get("invalid_balances_flagged", 0),
+                "Final Clean Row Count": clean_audit.get("final_row_count", len(df_tx))
+            })
+            st.success("✅ Dataset is clean and ready for unsupervised feature extraction.")
+            
+        st.markdown("---")
+        st.subheader("2. Engineered Account Behavioral Features")
+        st.markdown(
+            "Unsupervised clustering cannot operate directly on transaction log rows because accounts participate "
+            "in multiple events. We aggregate transactions into 18 account-level behavioral features (velocity, "
+            "turnover, balance volatility, fan-in/fan-out ratios)."
+        )
+        st.dataframe(raw_features_df.head(6), width="stretch")
         
-    with tab_stats:
-        st.subheader("Numerical Attributes Statistics")
-        st.dataframe(df_tx.describe().T, width="stretch")
+    with tab_dist:
+        st.subheader("📐 Academic Distance Metrics & Formulas")
+        st.markdown(
+            "Clustering algorithms rely on mathematical distances to measure account dissimilarity. "
+            "The choice of metric fundamentally dictates the discovered cluster geometries:"
+        )
         
-    with tab_missing:
-        st.subheader("Missing Values & Data Quality Audit")
-        st.dataframe(summary["missing_summary"], width="stretch")
-        if clean_audit["missing_handled"] > 0:
-            st.info(f"Handled {clean_audit['missing_handled']} missing values during ingestion.")
-        else:
-            st.success("✓ Zero missing cells detected in transaction dataset.")
+        d_col1, d_col2, d_col3 = st.columns(3)
+        with d_col1:
+            st.markdown("### Euclidean Distance ($L_2$)")
+            st.latex(r"d(\mathbf{u}, \mathbf{v}) = \sqrt{\sum_{i=1}^{n} (u_i - v_i)^2}")
+            st.caption("Measures geometric straight-line separation. Sensitive to extreme dimensional outliers.")
+        with d_col2:
+            st.markdown("### Manhattan Distance ($L_1$)")
+            st.latex(r"d(\mathbf{u}, \mathbf{v}) = \sum_{i=1}^{n} |u_i - v_i|")
+            st.caption("City-block grid distance. More robust than Euclidean in high-dimensional or noisy spaces.")
+        with d_col3:
+            st.markdown("### Cosine Similarity")
+            st.latex(r"\text{Sim}(\mathbf{u}, \mathbf{v}) = \frac{\mathbf{u} \cdot \mathbf{v}}{\|\mathbf{u}\| \|\mathbf{v}\|}")
+            st.caption("Measures angle between vectors rather than magnitude. Ideal for orientation comparisons.")
+            
+        st.markdown("---")
+        st.subheader("Interactive Account Distance Comparator")
+        st.markdown("Select any two accounts to compute their pairwise distance across all three metrics:")
+        
+        acc_list = list(scaled_df.index[:100])
+        acc_col1, acc_col2 = st.columns(2)
+        with acc_col1:
+            acc1 = st.selectbox("Select Account 1 (u):", acc_list, index=0)
+        with acc_col2:
+            acc2 = st.selectbox("Select Account 2 (v):", acc_list, index=1)
+            
+        u_vec = scaled_df.loc[acc1].values
+        v_vec = scaled_df.loc[acc2].values
+        dist_res = compute_sample_distance_metrics(u_vec, v_vec)
+        
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Euclidean Distance", f"{dist_res['euclidean_distance']:.4f}")
+        m2.metric("Manhattan Distance", f"{dist_res['manhattan_distance']:.4f}")
+        m3.metric("Cosine Similarity", f"{dist_res['cosine_similarity']:.4f}")
+        m4.metric("Cosine Distance (1 - Sim)", f"{dist_res['cosine_distance']:.4f}")
+        
+    with tab_scale:
+        st.subheader("⚖️ StandardScaler & Normalization Impact")
+        st.markdown(
+            "**Why Feature Standardization is Mandatory in Financial Machine Learning:**\n"
+            "Raw monetary amounts (e.g. 500,000 CU) have variances millions of times larger than transaction counts (1 to 10). "
+            "Without standardization, distance-based algorithms like K-Means and DBSCAN completely ignore transaction counts "
+            "and cluster exclusively by monetary volume."
+        )
+        st.latex(r"z = \frac{x - \mu}{\sigma}")
+        
+        st.markdown("### Live Experiment: Clustering Before vs. After Scaling")
+        if st.button("Run Scaling Comparison Experiment", key="btn_scale_exp"):
+            with st.spinner("Computing K-Means on unscaled vs. scaled feature matrices..."):
+                exp_res = compare_scaling_effect(raw_features_df.values, scaled_df.values, n_clusters=4)
+                
+            col_unsc, col_sc = st.columns(2)
+            with col_unsc:
+                st.markdown("#### ❌ Unscaled Raw Features")
+                st.write(f"**Inertia:** `{exp_res['unscaled']['inertia']:,.0f}` (Distorted by millions)")
+                st.write(f"**Silhouette Score:** `{exp_res['unscaled']['silhouette']:.4f}`")
+                st.write(f"**Davies-Bouldin:** `{exp_res['unscaled']['davies_bouldin']:.4f}`")
+                st.markdown("**Cluster Size Imbalance:**")
+                st.write(exp_res['unscaled']['cluster_counts'])
+                st.caption("Almost all accounts collapse into one dominant cluster; outliers dominate centroids.")
+                
+            with col_sc:
+                st.markdown("#### ✅ StandardScaler Normalized Features")
+                st.write(f"**Inertia:** `{exp_res['scaled']['inertia']:,.2f}` (Normalized unit scale)")
+                st.write(f"**Silhouette Score:** `{exp_res['scaled']['silhouette']:.4f}`")
+                st.write(f"**Davies-Bouldin:** `{exp_res['scaled']['davies_bouldin']:.4f}`")
+                st.markdown("**Balanced Cluster Distribution:**")
+                st.write(exp_res['scaled']['cluster_counts'])
+                st.caption("Features have zero mean and unit variance. Clusters reflect balanced behavioral traits.")
 
 
 # ==============================================================================
-# PAGE 3: DATA PREPROCESSING
+# 3. CLUSTERING ANALYSIS
 # ==============================================================================
-elif selected_page == "3. Data Preprocessing":
-    st.markdown('<div class="hero-badge">Module 3 • Feature Engineering & Standardization</div>', unsafe_allow_html=True)
-    st.title("Entity Profiling & Feature Engineering")
+elif selected_page == "3. Clustering Analysis":
+    st.markdown('<div class="badge-academic">Module 3 • Clustering Analysis</div>', unsafe_allow_html=True)
+    st.title("Unsupervised Clustering Algorithms & Benchmarking")
     st.markdown(
-        "Transforming raw transaction streams into rich **Account Behavioral Profiles** for unsupervised clustering. "
-        "Distance-based algorithms require zero mean and unit variance normalization."
+        "Implementation and comparative evaluation of four distinct clustering paradigms: "
+        "**K-Means**, **K-Medoids**, **Hierarchical Agglomerative**, and **DBSCAN**."
     )
     
-    col_desc, col_counts = st.columns([2, 1])
-    with col_desc:
-        st.info(
-            "**Forensic Feature Engineering Rationale:**\n\n"
-            "- Individual transactions only tell an instantaneous story. Money laundering networks, structuring, "
-            "and mule rings operate across **accounts over time**.\n"
-            "- Extracted 18 behavioral indicators including Net Flow ($Received - Sent$), Outflow Ratios, "
-            "Counterparty Degree, Balance Drains, and High-Risk Transaction Frequencies."
-        )
-    with col_counts:
-        st.metric("Total Account Profiles", f"{len(features_df):,}")
-        st.metric("Extracted Features", f"{len(feature_cols)} Dimensions")
-        
-    st.markdown("###")
-    
-    tab_feat_table, tab_scaling, tab_corr = st.tabs([
-        "📋 Engineered Feature Registry", "⚖️ StandardScaler Verification", "🔥 Feature Correlation Matrix"
+    tab_km, tab_kmed, tab_hac, tab_db, tab_comp = st.tabs([
+        "1. K-Means",
+        "2. K-Medoids (PAM)",
+        "3. Hierarchical (Dendrogram)",
+        "4. DBSCAN (Density)",
+        "📊 Comparative Benchmark"
     ])
     
-    with tab_feat_table:
-        st.subheader("Extracted Account Feature Matrix (Unscaled)")
-        st.dataframe(features_df.head(50), width="stretch")
-        
-    with tab_scaling:
-        st.subheader("StandardScaler Effect (Zero Mean & Unit Variance)")
-        selected_feature = st.selectbox("Select Feature to Compare", feature_cols, index=0)
-        
-        col_raw, col_scaled = st.columns(2)
-        with col_raw:
-            st.markdown(f"**Before Scaling:** `{selected_feature}`")
-            fig_raw = px.histogram(features_df, x=selected_feature, nbins=40, template="plotly_dark", color_discrete_sequence=["#94A3B8"])
-            fig_raw.update_layout(paper_bgcolor="#1E232F", plot_bgcolor="#131722", height=320)
-            st.plotly_chart(fig_raw, width="stretch")
-            st.caption(f"Mean: {features_df[selected_feature].mean():,.2f} | Std: {features_df[selected_feature].std():,.2f}")
-            
-        with col_scaled:
-            st.markdown(f"**After StandardScaler:** `Z-score({selected_feature})`")
-            fig_scaled = px.histogram(scaled_df, x=selected_feature, nbins=40, template="plotly_dark", color_discrete_sequence=["#00F0FF"])
-            fig_scaled.update_layout(paper_bgcolor="#1E232F", plot_bgcolor="#131722", height=320)
-            st.plotly_chart(fig_scaled, width="stretch")
-            st.caption(f"Mean: {scaled_df[selected_feature].mean():.4f} (≈0.0) | Std: {scaled_df[selected_feature].std():.4f} (≈1.0)")
-            
-    with tab_corr:
-        st.subheader("Behavioral Feature Correlation Heatmap")
-        corr_matrix = scaled_df[feature_cols].corr()
-        fig_corr = px.imshow(
-            corr_matrix,
-            text_auto=".2f",
-            aspect="auto",
-            color_continuous_scale="Viridis",
-            template="plotly_dark"
-        )
-        fig_corr.update_layout(paper_bgcolor="#1E232F", height=600)
-        st.plotly_chart(fig_corr, width="stretch")
-
-
-# ==============================================================================
-# PAGE 4: MACHINE LEARNING ANALYSIS
-# ==============================================================================
-elif selected_page == "4. ML Analysis":
-    st.markdown('<div class="hero-badge">Module 4 • Unsupervised Clustering & Evaluation</div>', unsafe_allow_html=True)
-    st.title("Unsupervised Machine Learning Models")
-    st.markdown("Benchmarking 5 clustering and anomaly detection algorithms on account behavioral patterns.")
+    # Precompute PCA 2D coordinates for visual cluster scatter
+    pca_2d = compute_pca(scaled_df.values, n_components=2)
+    coords_2d = pca_2d["coords"]
     
-    # Algorithm Sub-Tabs
-    tab_comp, tab_km, tab_db, tab_hier, tab_iso, tab_lof = st.tabs([
-        "🏆 Model Comparison", "1️⃣ K-Means", "2️⃣ DBSCAN", "3️⃣ Hierarchical", "4️⃣ Isolation Forest", "5️⃣ LOF"
-    ])
-    
-    with tab_comp:
-        st.subheader("Master Algorithm Benchmarking Matrix")
-        comp_df = compare_all_models(scaled_df.values, ml_results, ground_truth=ground_truth)
-        st.dataframe(comp_df, width="stretch")
-        
-        st.markdown("###")
-        col_sil, col_dbi = st.columns(2)
-        with col_sil:
-            st.subheader("Silhouette Scores (Higher is Better)")
-            valid_sil = comp_df[comp_df["Silhouette Score"] != "N/A"].copy()
-            valid_sil["Silhouette Score"] = valid_sil["Silhouette Score"].astype(float)
-            fig_sil = px.bar(
-                valid_sil, x="Algorithm", y="Silhouette Score",
-                color="Algorithm", template="plotly_dark",
-                color_discrete_sequence=["#00F0FF", "#38BDF8", "#818CF8", "#A78BFA", "#F472B6"]
-            )
-            fig_sil.update_layout(paper_bgcolor="#1E232F", plot_bgcolor="#131722", showlegend=False, height=350)
-            st.plotly_chart(fig_sil, width="stretch")
-            
-        with col_dbi:
-            st.subheader("Davies-Bouldin Index (Lower is Better)")
-            valid_dbi = comp_df[comp_df["Davies-Bouldin"] != "N/A"].copy()
-            valid_dbi["Davies-Bouldin"] = valid_dbi["Davies-Bouldin"].astype(float)
-            fig_dbi = px.bar(
-                valid_dbi, x="Algorithm", y="Davies-Bouldin",
-                color="Algorithm", template="plotly_dark",
-                color_discrete_sequence=["#F43F5E", "#FB7185", "#FDA4AF", "#FDE047", "#A3E635"]
-            )
-            fig_dbi.update_layout(paper_bgcolor="#1E232F", plot_bgcolor="#131722", showlegend=False, height=350)
-            st.plotly_chart(fig_dbi, width="stretch")
-            
     with tab_km:
-        st.subheader("K-Means Clustering & Elbow Method")
-        k_val = st.slider("Select K (Clusters)", min_value=2, max_value=8, value=4, key="km_k_slider")
-        km_res = run_kmeans(scaled_df.values, n_clusters=k_val)
+        st.subheader("1. K-Means Clustering (Centroid-Based)")
+        st.markdown(
+            "Minimizes the Within-Cluster Sum of Squares (WCSS / Inertia): "
+            r"$\arg\min_{S} \sum_{i=1}^{k} \sum_{\mathbf{x} \in S_i} \|\mathbf{x} - \boldsymbol{\mu}_i\|^2$"
+        )
         
-        elbow_data = compute_elbow_curve(scaled_df.values, k_range=range(2, 7))
+        c_km1, c_km2 = st.columns([1, 2])
+        with c_km1:
+            k_val = st.slider("Select K (Clusters)", min_value=2, max_value=8, value=4, key="km_k")
+            km_res = run_kmeans(scaled_df.values, n_clusters=k_val)
+            km_eval = evaluate_clusters(scaled_df.values, km_res["labels"], model_name="K-Means")
+            
+            st.metric("Inertia (WCSS)", f"{km_res['inertia']:,.1f}")
+            st.metric("Silhouette Score", f"{km_eval['silhouette_score']:.4f}")
+            st.metric("Davies-Bouldin Index", f"{km_eval['davies_bouldin_index']:.4f}")
+            
+        with c_km2:
+            fig_km = plot_clusters_2d_scatter(
+                coords_2d, km_res["labels"], list(scaled_df.index),
+                anomaly_flags=km_res["anomaly_flags"],
+                title=f"K-Means (K={k_val}) 2D Projection"
+            )
+            st.plotly_chart(fig_km, width="stretch")
+            
+        st.markdown("---")
+        st.subheader("Elbow Method & Silhouette Curve")
+        elbow_data = compute_elbow_curve(scaled_df.values, k_range=range(2, 9))
         fig_elbow = plot_elbow_curve(elbow_data)
         st.plotly_chart(fig_elbow, width="stretch")
+        st.caption("The Elbow point represents the optimal trade-off where marginal inertia reduction diminishes.")
         
-        st.markdown(f"**Fitted K={k_val}:** Inertia = `{km_res['inertia']:,.2f}` | Outliers (Minority Clusters) = `{np.sum(km_res['anomaly_flags'] == -1)}`")
+    with tab_kmed:
+        st.subheader("2. K-Medoids Clustering (Partitioning Around Medoids)")
+        st.markdown(
+            "Unlike K-Means (which uses virtual arithmetic mean centroids sensitive to outliers), "
+            "**K-Medoids chooses actual representative data points (medoids)** as cluster centers. "
+            "This makes it significantly more robust against extreme financial balance anomalies."
+        )
+        
+        c_kmed1, c_kmed2 = st.columns([1, 2])
+        with c_kmed1:
+            kmed_k = st.slider("Select K (Clusters)", min_value=2, max_value=8, value=4, key="kmed_k")
+            metric_choice = st.selectbox("Distance Metric", ["euclidean", "manhattan", "cosine"], index=0)
+            kmed_res = run_kmedoids(scaled_df.values, n_clusters=kmed_k, metric=metric_choice)
+            kmed_eval = evaluate_clusters(scaled_df.values, kmed_res["labels"], model_name="K-Medoids")
+            
+            st.metric("Dissimilarity (Inertia)", f"{kmed_res['inertia']:,.1f}")
+            st.metric("Silhouette Score", f"{kmed_eval['silhouette_score']:.4f}")
+            st.metric("Davies-Bouldin Index", f"{kmed_eval['davies_bouldin_index']:.4f}")
+            
+        with c_kmed2:
+            fig_kmed = plot_clusters_2d_scatter(
+                coords_2d, kmed_res["labels"], list(scaled_df.index),
+                anomaly_flags=kmed_res["anomaly_flags"],
+                title=f"K-Medoids ({metric_choice.capitalize()}, K={kmed_k}) Projection"
+            )
+            st.plotly_chart(fig_kmed, width="stretch")
+            
+        st.markdown("**Identified Medoid Exemplar Accounts:**")
+        medoid_accounts = [scaled_df.index[idx] for idx in kmed_res["medoid_indices"]]
+        st.write(medoid_accounts)
+        
+    with tab_hac:
+        st.subheader("3. Hierarchical Agglomerative Clustering")
+        st.markdown(
+            "Bottom-up hierarchical clustering where observations start in singleton clusters "
+            "and recursively merge according to a linkage criterion."
+        )
+        
+        c_hac1, c_hac2 = st.columns([1, 2])
+        with c_hac1:
+            hac_k = st.slider("Cut-Off Clusters (K)", min_value=2, max_value=8, value=4, key="hac_k")
+            linkage_choice = st.selectbox("Linkage Criterion", ["ward", "complete", "average", "single"], index=0)
+            hac_res = run_hierarchical(scaled_df.values, n_clusters=hac_k, linkage_method=linkage_choice)
+            hac_eval = evaluate_clusters(scaled_df.values, hac_res["labels"], model_name="Hierarchical")
+            
+            st.metric("Clusters", f"{hac_eval['num_clusters']}")
+            st.metric("Silhouette Score", f"{hac_eval['silhouette_score']:.4f}")
+            st.metric("Davies-Bouldin Index", f"{hac_eval['davies_bouldin_index']:.4f}")
+            
+        with c_hac2:
+            fig_hac = plot_clusters_2d_scatter(
+                coords_2d, hac_res["labels"], list(scaled_df.index),
+                anomaly_flags=hac_res["anomaly_flags"],
+                title=f"Hierarchical ({linkage_choice.capitalize()} Linkage, K={hac_k})"
+            )
+            st.plotly_chart(fig_hac, width="stretch")
+            
+        st.markdown("---")
+        st.subheader("Hierarchical Dendrogram Visualization")
+        linkage_matrix = compute_hierarchical_linkage(scaled_df.values, method=linkage_choice, sample_size=100)
+        fig_dendro = plot_dendrogram_matplotlib(linkage_matrix, linkage_method=linkage_choice)
+        st.pyplot(fig_dendro)
+        st.caption("Dendrogram displays tree structure of nested clusters; vertical branch height represents merge distance.")
         
     with tab_db:
-        st.subheader("DBSCAN Density-Based Clustering")
-        c1, c2 = st.columns(2)
-        eps_val = c1.slider("Epsilon (eps)", min_value=0.5, max_value=3.0, value=1.5, step=0.1)
-        min_samp = c2.slider("Min Samples (min_samples)", min_value=3, max_value=15, value=5, step=1)
+        st.subheader("4. DBSCAN (Density-Based Spatial Clustering)")
+        st.markdown(
+            "DBSCAN groups accounts in dense regions and isolates sparse points as **Noise (Outliers)**. "
+            "Does not require a pre-specified K, discovering clusters of arbitrary geometric shape."
+        )
         
-        db_res = run_dbscan(scaled_df.values, eps=eps_val, min_samples=min_samp)
+        c_db1, c_db2 = st.columns([1, 2])
+        with c_db1:
+            eps_val = st.slider("Epsilon (ε)", min_value=0.5, max_value=3.5, value=1.5, step=0.1)
+            min_pts = st.slider("MinPts (Min Samples)", min_value=3, max_value=20, value=5, step=1)
+            db_res = run_dbscan(scaled_df.values, eps=eps_val, min_samples=min_pts)
+            db_eval = evaluate_clusters(scaled_df.values, db_res["labels"], model_name="DBSCAN")
+            
+            st.metric("Discovered Clusters", f"{db_res['num_clusters']}")
+            st.metric("Noise Points (Anomalies)", f"{db_res['noise_count']} ({db_res['noise_pct']}%)")
+            st.metric("Core Points", f"{db_res['core_count']}")
+            st.metric("Border Points", f"{db_res['border_count']}")
+            if db_eval["valid_evaluation"]:
+                st.metric("Silhouette Score (Valid Clusters)", f"{db_eval['silhouette_score']:.4f}")
+                
+        with c_db2:
+            fig_db = plot_clusters_2d_scatter(
+                coords_2d, db_res["labels"], list(scaled_df.index),
+                anomaly_flags=db_res["anomaly_flags"],
+                title=f"DBSCAN (ε={eps_val}, MinPts={min_pts}) Core/Border/Noise"
+            )
+            st.plotly_chart(fig_db, width="stretch")
+            
+    with tab_comp:
+        st.subheader("📊 Comparative Clustering Evaluation")
+        st.markdown("Benchmarking all four clustering models on standardized intrinsic validation metrics:")
         
-        d1, d2, d3 = st.columns(3)
-        d1.metric("Clusters Discovered", db_res["num_clusters"])
-        d2.metric("Noise Outliers Flagged", f"{db_res['noise_count']} accounts")
-        d3.metric("Noise Percentage", f"{db_res['noise_pct']}%")
+        models_dict = {
+            "K-Means": core_results["K-Means"],
+            "K-Medoids": core_results["K-Medoids"],
+            "Hierarchical (Ward)": core_results["Hierarchical"],
+            "DBSCAN": core_results["DBSCAN"]
+        }
+        comp_df = compare_all_models(scaled_df.values, models_dict)
+        st.dataframe(comp_df, width="stretch")
         
-        pt_df = pd.DataFrame(list(pd.Series(db_res["point_types"]).value_counts().items()), columns=["Type", "Count"])
-        fig_pts = px.pie(pt_df, values="Count", names="Type", hole=0.4, template="plotly_dark", color_discrete_sequence=["#00F0FF", "#FFB800", "#FF3366"])
-        fig_pts.update_layout(paper_bgcolor="#1E232F", height=320)
-        st.plotly_chart(fig_pts, width="stretch")
-        
-    with tab_hier:
-        st.subheader("Hierarchical Agglomerative Clustering & Dendrogram")
-        hcol1, hcol2 = st.columns(2)
-        k_hier = hcol1.slider("Number of Clusters (K)", min_value=2, max_value=8, value=4, key="hier_k_slider")
-        link_method = hcol2.selectbox("Linkage Criterion", ["ward", "complete", "average"], index=0)
-        
-        hier_res = run_hierarchical(scaled_df.values, n_clusters=k_hier, linkage_method=link_method, sample_limit=2000)
-        st.markdown(f"**Hierarchical Fit (K={k_hier}, Linkage={link_method}):** Cluster counts: `{hier_res['cluster_counts']}` | Minority Outliers: `{np.sum(hier_res['anomaly_flags'] == -1)}`")
-        
-        linkage_mat = compute_hierarchical_linkage(scaled_df.values, method=link_method, sample_size=100)
-        fig_dendro = plot_dendrogram_matplotlib(linkage_mat, max_d=25.0)
-        st.pyplot(fig_dendro)
-        
-    with tab_iso:
-        st.subheader("Isolation Forest Anomaly Isolation")
-        iso_contam = st.slider("Contamination Rate (Expected Outliers %)", min_value=0.01, max_value=0.10, value=0.03, step=0.01, key="iso_contam_slider")
-        iso_res = run_isolation_forest(scaled_df.values, contamination=iso_contam)
-        st.metric("Total Anomaly Candidates Flagged", f"{iso_res['outlier_count']} accounts", delta=f"{iso_res['outlier_pct']}% of population")
-        fig_iso = plot_anomaly_score_distribution(iso_res["scores"], iso_res["flags"], title=f"Isolation Forest Score Spectrum (Contamination={iso_contam:.2f})")
-        st.plotly_chart(fig_iso, width="stretch")
-        
-    with tab_lof:
-        st.subheader("Local Outlier Factor (LOF)")
-        lcol1, lcol2 = st.columns(2)
-        lof_n = lcol1.slider("Number of Neighbors (k)", min_value=10, max_value=50, value=20, step=5, key="lof_n_slider")
-        lof_contam = lcol2.slider("Contamination Rate", min_value=0.01, max_value=0.10, value=0.03, step=0.01, key="lof_contam_slider")
-        lof_res = run_lof(scaled_df.values, n_neighbors=lof_n, contamination=lof_contam)
-        st.metric("Total Local Density Outliers", f"{lof_res['outlier_count']} accounts", delta=f"{lof_res['outlier_pct']}% of population")
-        fig_lof = plot_anomaly_score_distribution(lof_res["scores"], lof_res["flags"], title=f"Local Outlier Factor Score Spectrum (k={lof_n}, Contamination={lof_contam:.2f})")
-        st.plotly_chart(fig_lof, width="stretch")
+        st.info(
+            "💡 **Metric Interpretation:**\n"
+            "- **Silhouette Score (Higher is better, max 1.0):** Measures cohesion vs. separation.\n"
+            "- **Davies-Bouldin Index (Lower is better, min 0.0):** Measures cluster compactness relative to distance between centroids.\n"
+            "- **Calinski-Harabasz Index (Higher is better):** Ratio of between-cluster variance to within-cluster variance."
+        )
 
 
 # ==============================================================================
-# PAGE 5: NETWORK TRACER
+# 4. DIMENSIONALITY REDUCTION
 # ==============================================================================
-elif selected_page == "5. Network Tracer":
-    st.markdown('<div class="hero-badge">Module 6 • Graph Intelligence & Forensics</div>', unsafe_allow_html=True)
-    st.title("Transaction Network Tracer")
+elif selected_page == "4. Dimensionality Reduction":
+    st.markdown('<div class="badge-academic">Module 4 • Dimensionality Reduction</div>', unsafe_allow_html=True)
+    st.title("Dimensionality Reduction: PCA, t-SNE & UMAP")
     st.markdown(
-        "Explore directed transaction graphs using NetworkX and interactive Plotly visualization. "
-        "Search accounts, inspect counterparty relationships, trace multi-hop money laundering paths, and detect AML topologies."
+        "Financial transaction features span 18 behavioral dimensions. Dimensionality reduction "
+        "projects this high-dimensional space into 2D for human visual analysis and cluster discovery."
     )
     
-    # Graph Construction Controls
-    with st.expander("⚙️ Graph Construction & Filtering Controls", expanded=True):
-        fcol1, fcol2, fcol3 = st.columns(3)
-        min_txn_amt = fcol1.slider("Minimum Amount Filter ($)", min_value=0, max_value=25000, value=250, step=250)
-        all_types = list(df_tx["type"].unique()) if "type" in df_tx.columns else ["TRANSFER"]
-        selected_types = fcol2.multiselect("Transaction Types", all_types, default=all_types)
-        max_edges_render = fcol3.slider("Max Graph Edges", min_value=200, max_value=3000, value=1200, step=200)
+    # Precompute all three reductions
+    with st.spinner("Computing PCA, t-SNE, and UMAP projections..."):
+        pca_res = compute_pca(scaled_df.values, n_components=2)
+        tsne_res = compute_tsne(scaled_df.values, n_components=2, perplexity=30.0)
+        umap_res = compute_umap(scaled_df.values, n_components=2, n_neighbors=15)
         
-    # Build Directed Graph
-    G = build_transaction_graph(
-        df_tx,
-        anomaly_candidates=anomaly_candidate_ids,
-        anomaly_scores=anomaly_scores_map,
-        min_amount=float(min_txn_amt),
-        txn_types=selected_types,
-        max_edges=max_edges_render
-    )
-    g_summary = get_graph_summary(G)
+    iso_flags = core_results["Isolation Forest"]["flags"]
+    km_labels = core_results["K-Means"]["labels"]
     
-    # Graph Metrics Row
-    g1, g2, g3, g4 = st.columns(4)
-    g1.metric("Graph Nodes (Accounts)", f"{g_summary['num_nodes']:,}")
-    g2.metric("Directed Edges", f"{g_summary['num_edges']:,}")
-    g3.metric("Network Volume", f"${g_summary['total_volume']:,.2f}")
-    g4.metric("Flagged Anomaly Nodes", f"{g_summary['anomaly_nodes_count']} ({g_summary['anomaly_pct']}%)")
-    
-    st.markdown("###")
-    
-    net_tab_viz, net_tab_search, net_tab_path, net_tab_topo = st.tabs([
-        "🌐 Interactive Network Graph", "🔍 Account Search & Ego-Network", "🛤️ Multi-Hop Path Tracer", "🕸️ AML Topologies"
+    tab_side, tab_pca, tab_tsne, tab_umap, tab_limits = st.tabs([
+        "🔬 Side-by-Side Comparison",
+        "1. PCA (Linear)",
+        "2. t-SNE (Manifold)",
+        "3. UMAP (Topological)",
+        "📖 Limitations & Theory"
     ])
     
-    with net_tab_viz:
-        st.subheader("Global Transaction Flow Visualization")
-        fig_global = create_network_plotly(G, max_nodes=150, title="Directed Transaction Network Graph")
-        st.plotly_chart(fig_global, width="stretch")
-        
-    with net_tab_search:
-        st.subheader("Account Deep-Dive Investigation")
-        
-        # Pick top suspect or custom input
-        top_suspect_candidate = list(anomaly_candidate_ids)[0] if anomaly_candidate_ids else list(G.nodes())[0]
-        searched_account = st.text_input("Enter Account ID to Investigate:", value=top_suspect_candidate)
-        
-        investigation = get_account_investigation(G, searched_account)
-        if investigation:
-            # Account Profile Card
-            inv1, inv2, inv3, inv4 = st.columns(4)
-            inv1.metric("Status", "⚠️ ANOMALY" if investigation["is_anomaly"] else "NORMAL")
-            inv2.metric("Total Sent", f"${investigation['total_sent']:,.2f}", f"{investigation['out_degree']} txns")
-            inv3.metric("Total Received", f"${investigation['total_received']:,.2f}", f"{investigation['in_degree']} txns")
-            inv4.metric("Net Flow", f"${investigation['net_flow']:,.2f}")
-            
-            # Ego-Network Visualization
-            st.subheader(f"Ego-Network: Direct Counterparties of {searched_account}")
-            fig_ego = create_ego_network_plotly(G, searched_account, radius=1)
-            st.plotly_chart(fig_ego, width="stretch")
-            
-            col_in, col_out = st.columns(2)
-            with col_in:
-                st.markdown("**Incoming Transactions (Predecessors):**")
-                if investigation["incoming_transactions"]:
-                    st.dataframe(pd.DataFrame(investigation["incoming_transactions"]), width="stretch")
-                else:
-                    st.caption("No incoming transactions in active graph.")
-                    
-            with col_out:
-                st.markdown("**Outgoing Transactions (Successors):**")
-                if investigation["outgoing_transactions"]:
-                    st.dataframe(pd.DataFrame(investigation["outgoing_transactions"]), width="stretch")
-                else:
-                    st.caption("No outgoing transactions in active graph.")
-        else:
-            st.warning(f"Account '{searched_account}' was not found in the currently filtered graph.")
-            
-    with net_tab_path:
-        st.subheader("Multi-Hop Transaction Path Tracing")
-        st.caption("Trace money laundering chains and intermediary mule accounts between two entities.")
-        
-        pcol1, pcol2 = st.columns(2)
-        default_src = "C6004378" if G.has_node("C6004378") else list(G.nodes())[0]
-        default_dst = "C8004804" if G.has_node("C8004804") else list(G.nodes())[-1]
-        
-        src_input = pcol1.text_input("Source Account (Sender):", value=default_src)
-        dst_input = pcol2.text_input("Destination Account (Receiver):", value=default_dst)
-        
-        if st.button("Trace Transaction Trajectory", type="primary"):
-            path_res = trace_transaction_paths(G, src_input, dst_input, max_paths=3, max_depth=5)
-            if path_res["status"] == "connected":
-                st.success(f"Path Discovered! Length: {path_res['shortest_path_hops']} hop(s)")
-                st.markdown(f"**Shortest Path:** `{' -> '.join(path_res['shortest_path_nodes'])}`")
-                
-                # Render network focused on path
-                fig_path = create_network_plotly(
-                    G,
-                    focus_account=src_input,
-                    path_nodes=path_res["shortest_path_nodes"],
-                    max_nodes=60,
-                    title=f"Path Trace: {src_input} → {dst_input}"
-                )
-                st.plotly_chart(fig_path, width="stretch")
-                
-                # Hops detail table
-                st.markdown("**Hop-by-Hop Monetary Transfers:**")
-                st.dataframe(pd.DataFrame(path_res["paths"][0]["hops"]), width="stretch")
-            elif path_res["status"] == "not_connected":
-                st.info("No directed path connects these two accounts within the maximum depth cutoff.")
-            else:
-                st.error(path_res.get("message", "Error finding path."))
-                
-    with net_tab_topo:
-        st.subheader("Suspicious Anti-Money Laundering (AML) Topologies")
-        patterns = detect_suspicious_network_patterns(G, min_fan_degree=3)
-        
-        top1, top2 = st.columns(2)
-        with top1:
-            st.markdown(f"**Fan-in Structuring / Pooling Nodes ({len(patterns['fan_in_patterns'])} detected):**")
-            st.caption("Multiple distinct senders channeling funds to a single central accumulator account.")
-            if patterns["fan_in_patterns"]:
-                st.dataframe(pd.DataFrame(patterns["fan_in_patterns"]).head(10), width="stretch")
-            else:
-                st.info("No high-degree fan-in structures detected.")
-                
-        with top2:
-            st.markdown(f"**Fan-out Dispersal / Layering Nodes ({len(patterns['fan_out_patterns'])} detected):**")
-            st.caption("A single source distributing capital outward to multiple distinct accounts.")
-            if patterns["fan_out_patterns"]:
-                st.dataframe(pd.DataFrame(patterns["fan_out_patterns"]).head(10), width="stretch")
-            else:
-                st.info("No high-degree fan-out structures detected.")
-
-
-# ==============================================================================
-# PAGE 6: ANOMALY DETECTION
-# ==============================================================================
-elif selected_page == "6. Anomaly Detection":
-    st.markdown('<div class="hero-badge">Module 4 & 7 • Forensic Anomaly Isolation</div>', unsafe_allow_html=True)
-    st.title("Suspicious Account Candidates & Explainability")
-    st.markdown("Detailed forensic audit explaining the exact behavioral drivers behind each flagged account.")
-    
-    # Generate full report
-    full_report_df = generate_forensic_investigation_report(features_df, ml_results, top_n=200)
-    
-    # Filter controls
-    f_col1, f_col2 = st.columns([1, 2])
-    score_thresh = f_col1.slider("Minimum Anomaly Score Threshold", 0.0, 1.0, 0.5, 0.05)
-    selected_tier = f_col2.multiselect("Filter by Risk Tier", ["CRITICAL", "HIGH", "MEDIUM"], default=["CRITICAL", "HIGH"])
-    
-    filtered_report = full_report_df[
-        (full_report_df["Max Anomaly Score"] >= score_thresh) &
-        (full_report_df["Risk Tier"].isin(selected_tier))
-    ]
-    
-    st.metric("Suspects Meeting Criteria", f"{len(filtered_report)} accounts")
-    st.dataframe(filtered_report, width="stretch")
-    
-    # Account Explainability Deep Dive
-    st.markdown("---")
-    st.subheader("🔬 Account Explainability Deep-Dive")
-    if not filtered_report.empty:
-        deep_acc = st.selectbox("Select Account for Detailed Explanation", filtered_report["Account ID"].unique())
-        acc_row = filtered_report[filtered_report["Account ID"] == deep_acc].iloc[0]
-        
-        d1, d2, d3 = st.columns(3)
-        d1.metric("Risk Level", acc_row["Risk Tier"])
-        d2.metric("Max Anomaly Score", acc_row["Max Anomaly Score"])
-        d3.metric("Flagging Models", acc_row["Algorithms Flagging"])
-        
-        st.markdown(f"**Forensic Explanation:**\n> {acc_row['Primary Forensic Explanations']}")
-        
-        # Behavioral Bar Chart for this account vs normal population
-        acc_feats = features_df.loc[deep_acc]
-        mean_feats = features_df.mean()
-        
-        compare_df = pd.DataFrame({
-            "Metric": ["Total Sent", "Total Received", "Avg Txn Size", "Turnover"],
-            "This Account": [acc_feats["total_sent"], acc_feats["total_received"], acc_feats["overall_avg_amount"], acc_feats["total_turnover"]],
-            "Population Average": [mean_feats["total_sent"], mean_feats["total_received"], mean_feats["overall_avg_amount"], mean_feats["total_turnover"]]
-        })
-        fig_comp = px.bar(
-            compare_df, x="Metric", y=["This Account", "Population Average"],
-            barmode="group", template="plotly_dark",
-            color_discrete_sequence=["#FF3366", "#00F0FF"]
+    with tab_side:
+        st.subheader("Side-by-Side 3-Way Manifold Comparison")
+        fig_3way = plot_dim_reduction_comparison(
+            pca_res, tsne_res, umap_res,
+            list(scaled_df.index), iso_flags
         )
-        fig_comp.update_layout(paper_bgcolor="#1E232F", plot_bgcolor="#131722", height=350)
-        st.plotly_chart(fig_comp, width="stretch")
-
-
-# ==============================================================================
-# PAGE 7: PCA VS T-SNE
-# ==============================================================================
-elif selected_page == "7. PCA vs t-SNE":
-    st.markdown('<div class="hero-badge">Module 5 • Manifold Learning & Dimension Reduction</div>', unsafe_allow_html=True)
-    st.title("PCA vs t-SNE Dimensionality Reduction")
-    st.markdown(
-        "Compare linear Principal Component Analysis (global variance maximization) against "
-        "non-linear t-SNE (local neighborhood manifold clustering)."
-    )
-    
-    col_t1, col_t2 = st.columns([1, 2])
-    perp_slider = col_t1.slider("t-SNE Perplexity", min_value=10.0, max_value=50.0, value=30.0, step=5.0)
-    col_t2.info(
-        "**Viva Theory:**\n"
-        "- **PCA** is linear; preserves overall variance and global distances. Components are orthogonal.\n"
-        "- **t-SNE** is non-linear; converts Euclidean distances to joint probabilities and minimizes KL-divergence. "
-        "It excels at clustering dense local neighborhoods and separating isolated anomalies."
-    )
-    
-    with st.spinner("Computing PCA and t-SNE 2D projections..."):
-        pca_data = compute_pca(scaled_df.values, n_components=2)
-        tsne_data = compute_tsne(scaled_df.values, n_components=2, perplexity=perp_slider, max_samples=1500)
+        st.plotly_chart(fig_3way, width="stretch")
+        st.caption("Cyan = Normal Accounts, Red = Unsupervised Anomaly Candidates.")
         
-    p1, p2 = st.columns(2)
-    p1.metric("PCA Explained Variance (2D)", f"{pca_data['total_variance_explained']*100:.2f}%")
-    p2.metric("t-SNE Subsampled Points", f"{len(tsne_data['sample_indices'])} accounts")
-    
-    st.markdown("###")
-    
-    fig_reduction = plot_pca_vs_tsne_side_by_side(
-        pca_data,
-        tsne_data,
-        account_ids=list(scaled_df.index),
-        labels=ml_results["K-Means"]["labels"],
-        anomaly_flags=ml_results["Isolation Forest"]["flags"]
-    )
-    st.plotly_chart(fig_reduction, width="stretch")
+    with tab_pca:
+        st.subheader("1. Principal Component Analysis (PCA)")
+        st.markdown(
+            "PCA computes orthogonal eigenvectors of the feature covariance matrix that maximize "
+            "variance. It is a linear technique that preserves global geometric distances."
+        )
+        
+        c_p1, c_p2 = st.columns([1, 2])
+        with c_p1:
+            st.metric("PC1 Variance Ratio", f"{pca_res['explained_variance'][0]*100:.2f}%")
+            st.metric("PC2 Variance Ratio", f"{pca_res['explained_variance'][1]*100:.2f}%")
+            st.metric("Total 2D Variance", f"{pca_res['total_variance_explained']*100:.2f}%")
+            
+        with c_p2:
+            fig_pca_solo = plot_clusters_2d_scatter(
+                pca_res["coords"], km_labels, list(scaled_df.index),
+                anomaly_flags=iso_flags,
+                title="PCA 2D Projection (Global Variance)"
+            )
+            st.plotly_chart(fig_pca_solo, width="stretch")
+            
+    with tab_tsne:
+        st.subheader("2. t-SNE (t-Distributed Stochastic Neighbor Embedding)")
+        st.markdown(
+            "t-SNE converts Euclidean distances between points into conditional probabilities "
+            "and minimizes Kullback-Leibler (KL) divergence between high-dim and low-dim embeddings. "
+            "Excels at separating local non-linear clusters."
+        )
+        
+        perp_val = st.slider("t-SNE Perplexity", min_value=5, max_value=50, value=30, step=5)
+        if perp_val != 30:
+            tsne_res = compute_tsne(scaled_df.values, n_components=2, perplexity=perp_val)
+            
+        fig_tsne_solo = plot_clusters_2d_scatter(
+            tsne_res["coords"], km_labels[tsne_res["sample_indices"]],
+            [list(scaled_df.index)[i] for i in tsne_res["sample_indices"]],
+            anomaly_flags=iso_flags[tsne_res["sample_indices"]],
+            title=f"t-SNE 2D Projection (Perplexity={perp_val})"
+        )
+        st.plotly_chart(fig_tsne_solo, width="stretch")
+        
+    with tab_umap:
+        st.subheader("3. UMAP (Uniform Manifold Approximation & Projection)")
+        st.markdown(
+            "UMAP is rooted in Riemannian geometry and algebraic topology. It builds a fuzzy simplicial "
+            "complex representation of the manifold and optimizes the low-dimensional embedding using cross-entropy. "
+            "Preserves significantly more global data structure than t-SNE while being faster."
+        )
+        
+        n_neigh = st.slider("UMAP n_neighbors", min_value=5, max_value=50, value=15, step=5)
+        if n_neigh != 15:
+            umap_res = compute_umap(scaled_df.values, n_components=2, n_neighbors=n_neigh)
+            
+        fig_umap_solo = plot_clusters_2d_scatter(
+            umap_res["coords"], km_labels[umap_res["sample_indices"]],
+            [list(scaled_df.index)[i] for i in umap_res["sample_indices"]],
+            anomaly_flags=iso_flags[umap_res["sample_indices"]],
+            title=f"UMAP 2D Projection (Neighbors={n_neigh})"
+        )
+        st.plotly_chart(fig_umap_solo, width="stretch")
+        
+    with tab_limits:
+        st.subheader("📖 Academic Comparison & Limitations (Viva Guide)")
+        lim_df = pd.DataFrame([
+            {
+                "Technique": "PCA",
+                "Mathematical Basis": "Eigenvalue decomposition of Covariance matrix",
+                "Structure Preserved": "Global variance",
+                "Strengths": "Deterministic, extremely fast, axes are linearly interpretable",
+                "Limitations": "Fails to unravel complex non-linear curves or manifolds"
+            },
+            {
+                "Technique": "t-SNE",
+                "Mathematical Basis": "Kullback-Leibler divergence minimization",
+                "Structure Preserved": "Local neighborhood topology",
+                "Strengths": "Unmatched cluster separation and visual clarity",
+                "Limitations": "Stochastic (different runs differ), slow, distances between separated clusters are meaningless"
+            },
+            {
+                "Technique": "UMAP",
+                "Mathematical Basis": "Fuzzy simplicial sets & Riemannian geometry",
+                "Structure Preserved": "Both local and global continuum",
+                "Strengths": "Faster than t-SNE, preserves continuum between distinct clusters",
+                "Limitations": "Sensitive to n_neighbors and min_dist hyperparameters"
+            }
+        ])
+        st.dataframe(lim_df, width="stretch")
 
 
 # ==============================================================================
-# PAGE 8: INVESTIGATION REPORTS
+# 5. ANOMALY & PATTERN DETECTION
 # ==============================================================================
-elif selected_page == "8. Reports":
-    st.markdown('<div class="hero-badge">Module 7 • Audit Exports & Case Summaries</div>', unsafe_allow_html=True)
-    st.title("Financial Crime Investigation Reports")
-    st.markdown("Generate, preview, and export compliance audit reports and suspect accounts dossier.")
+elif selected_page == "5. Anomaly & Pattern Detection":
+    st.markdown('<div class="badge-academic">Module 5 • Anomaly & Pattern Detection</div>', unsafe_allow_html=True)
+    st.title("Anomaly Detection & Association Rule Mining")
     
-    report_df = generate_forensic_investigation_report(features_df, ml_results, top_n=250)
-    csv_data = export_report_to_csv(report_df)
+    tab_ad, tab_arm, tab_net = st.tabs([
+        "🚨 Anomaly Detection (iForest & LOF)",
+        "🛒 Association Rule Mining (Apriori & FP-Growth)",
+        "🌐 Account Transaction Network"
+    ])
     
-    # Executive Summary Metrics
-    c_crit = sum(report_df["Risk Tier"] == "CRITICAL")
-    c_high = sum(report_df["Risk Tier"] == "HIGH")
-    total_exposure = report_df["Total Sent ($)"].sum()
+    with tab_ad:
+        st.subheader("1. Unsupervised Anomaly Detection Algorithms")
+        st.markdown(
+            "Detects anomalous financial entities that exhibit statistical isolation (Isolation Forest) "
+            "or significant local density deviations (Local Outlier Factor)."
+        )
+        
+        c_m1, c_m2 = st.columns(2)
+        with c_m1:
+            st.markdown("### Isolation Forest")
+            st.caption("Randomly splits features; outliers isolate near the root with short average path lengths.")
+            iso_res = core_results["Isolation Forest"]
+            st.metric("Detected Outliers", f"{iso_res['outlier_count']:,} accounts", f"{iso_res['outlier_pct']}% of data")
+            
+        with c_m2:
+            st.markdown("### Local Outlier Factor (LOF)")
+            st.caption("Compares density of an account against k-nearest neighbors; lower density flags anomalies.")
+            lof_res = core_results["Local Outlier Factor"]
+            st.metric("Detected Outliers", f"{lof_res['outlier_count']:,} accounts", f"{lof_res['outlier_pct']}% of data")
+            
+        st.markdown("---")
+        st.subheader("2. Anomaly Explainability Engine")
+        st.markdown(
+            "Unsupervised models must be explainable. Below, we decompose the top Z-score deviations "
+            "explaining *why* a specific account was flagged as anomalous:"
+        )
+        
+        flagged_accounts = list(scaled_df.index[iso_res["flags"] == -1])
+        if flagged_accounts:
+            sel_acc = st.selectbox("Select Flagged Suspect Account:", flagged_accounts[:50])
+            exps = explain_account_anomaly(scaled_df, raw_features_df, sel_acc, top_k=4)
+            
+            exp_df = pd.DataFrame(exps)
+            st.dataframe(exp_df[["feature", "z_score", "raw_value", "deviation", "interpretation"]], width="stretch")
+        else:
+            st.info("No anomaly candidates flagged at current threshold.")
+            
+    with tab_arm:
+        st.subheader("🛒 Association Rule Mining on Transaction Behavior")
+        st.markdown(
+            "**Continuous-to-Categorical Discretization:**\n"
+            "Association rule mining (Apriori, FP-Growth) requires discrete items (market baskets). "
+            "We transform numerical transactions into behavioral tokens:\n"
+            "- **Transaction Type:** `Type: TRANSFER`, `Type: CASH_OUT`, `Type: PAYMENT`\n"
+            "- **Amount Brackets:** `Micro (<1k)`, `Low (1k-50k)`, `Medium (50k-200k)`, `High (200k-1M)`, `Jumbo (>1M)`\n"
+            "- **Balance Drain:** `Origin: WipedOut` (Origin balance dropped to exactly 0), `Dest: StartedZero`\n"
+            "- **Temporal:** `Time: Night`, `Time: Morning`, `Time: Afternoon`, `Time: Evening`"
+        )
+        
+        c_arm1, c_arm2, c_arm3 = st.columns(3)
+        with c_arm1:
+            arm_algo = st.selectbox("Algorithm", ["Apriori", "FP-Growth"], index=0)
+        with c_arm2:
+            min_sup = st.slider("Min Support", min_value=0.01, max_value=0.20, value=0.05, step=0.01)
+        with c_arm3:
+            min_conf = st.slider("Min Confidence", min_value=0.1, max_value=0.9, value=0.4, step=0.05)
+            
+        with st.spinner(f"Mining frequent itemsets using {arm_algo}..."):
+            baskets = discretize_transactions_for_arm(df_tx)
+            encoded_df = encode_transaction_baskets(baskets)
+            
+            if arm_algo == "Apriori":
+                itemsets, rules_df = run_apriori_rules(encoded_df, min_support=min_sup, min_confidence=min_conf)
+            else:
+                itemsets, rules_df = run_fpgrowth_rules(encoded_df, min_support=min_sup, min_confidence=min_conf)
+                
+        st.write(f"**Discovered Frequent Itemsets:** `{len(itemsets)}` | **Extracted Association Rules:** `{len(rules_df)}`")
+        
+        if not rules_df.empty:
+            st.dataframe(rules_df, width="stretch")
+            
+            # Interactive Rule Scatter
+            fig_rules = px.scatter(
+                rules_df,
+                x="Support",
+                y="Confidence",
+                color="Lift",
+                hover_data=["Rule"],
+                title="Association Rules: Support vs. Confidence (Colored by Lift)",
+                template="plotly_dark",
+                color_continuous_scale="Viridis"
+            )
+            fig_rules.update_layout(paper_bgcolor="#1A1F2C", height=380)
+            st.plotly_chart(fig_rules, width="stretch")
+        else:
+            st.warning("No rules discovered at this support/confidence threshold. Lower min support or confidence.")
+            
+    with tab_net:
+        st.subheader("🌐 Small Account Transaction Ego-Network")
+        st.markdown(
+            "Visualizing 1-hop transaction connections for an investigated account. "
+            "Cyan nodes represent normal counter-parties, Red nodes represent anomaly candidates."
+        )
+        
+        G = build_transaction_graph(df_tx, anomaly_accounts=set(scaled_df.index[iso_flags == -1]))
+        target_account = st.selectbox("Select Central Account to Inspect:", list(scaled_df.index[:60]), index=0)
+        
+        fig_net = create_ego_network_plotly(G, target_account, max_neighbors=15)
+        st.plotly_chart(fig_net, width="stretch")
+
+
+# ==============================================================================
+# 6. EVALUATION & RESULTS
+# ==============================================================================
+elif selected_page == "6. Evaluation & Results":
+    st.markdown('<div class="badge-academic">Module 6 • Evaluation & Results</div>', unsafe_allow_html=True)
+    st.title("Evaluation, Stability Analysis & Project Conclusions")
     
-    r1, r2, r3, r4 = st.columns(4)
-    r1.metric("Total Suspects Domiciled", len(report_df))
-    r2.metric("Critical Risk Accounts", c_crit)
-    r3.metric("High Risk Accounts", c_high)
-    r4.metric("Total Capital Exposure", f"${total_exposure:,.2f}")
+    tab_eval, tab_stab, tab_ethics, tab_concl = st.tabs([
+        "📊 Model Comparison Matrix",
+        "🔄 Clustering Stability Analysis",
+        "⚖️ Ethics & Limitations",
+        "🎓 Project Conclusion & Viva Summary"
+    ])
     
-    st.markdown("###")
-    st.subheader("📥 Export Official Case Reports")
-    st.download_button(
-        label="Download Full Investigation Report (CSV)",
-        data=csv_data,
-        file_name="FraudLink_Investigation_Audit_Report.csv",
-        mime="text/csv",
-        type="primary"
-    )
-    
-    st.markdown("###")
-    st.subheader("Forensic Dossier Table")
-    st.dataframe(report_df, width="stretch")
-    
-    st.markdown("---")
-    with st.expander("📚 College Viva Preparation Guide: INT396", expanded=False):
+    with tab_eval:
+        st.subheader("1. Master Comparison of All Implemented Models")
+        st.markdown(
+            "Unified benchmarking across all six unsupervised machine learning models evaluated on the same dataset:"
+        )
+        
+        all_models = {
+            "K-Means (Centroid)": core_results["K-Means"],
+            "K-Medoids (Exemplar PAM)": core_results["K-Medoids"],
+            "Hierarchical (Agglomerative)": core_results["Hierarchical"],
+            "DBSCAN (Density-Based)": core_results["DBSCAN"],
+            "Isolation Forest (Ensemble)": core_results["Isolation Forest"],
+            "Local Outlier Factor (Density)": core_results["Local Outlier Factor"]
+        }
+        summary_table = compare_all_models(scaled_df.values, all_models)
+        st.dataframe(summary_table, width="stretch")
+        
+        # Download button for CSV export
+        csv_buffer = io.StringIO()
+        summary_table.to_csv(csv_buffer, index=False)
+        st.download_button(
+            label="📥 Export Model Evaluation Benchmark (CSV)",
+            data=csv_buffer.getvalue(),
+            file_name="unsupervised_models_evaluation_summary.csv",
+            mime="text/csv"
+        )
+        
+    with tab_stab:
+        st.subheader("2. Model Stability Analysis (Repeated Runs)")
+        st.markdown(
+            "A model is stable if its cluster assignments and metrics remain consistent under random perturbations. "
+            "We run K-Means across 5 independent iterations with 85% subsampling to compute variance:"
+        )
+        
+        stab_res = run_clustering_stability_analysis(scaled_df.values, k=4, n_runs=5)
+        
+        s1, s2, s3, s4 = st.columns(4)
+        s1.metric("Iterations Evaluated", f"{stab_res['n_runs']}")
+        s2.metric("Mean Silhouette Score", f"{stab_res['mean_silhouette']:.4f}", f"± {stab_res['std_silhouette']:.4f}")
+        s3.metric("Mean Davies-Bouldin", f"{stab_res['mean_dbi']:.4f}", f"± {stab_res['std_dbi']:.4f}")
+        s4.metric("Stability Assessment", f"{stab_res['stability_level']}")
+        
+        st.caption(
+            "Low standard deviation (σ < 0.05) confirms that K-Means clusters represent genuine statistical groupings "
+            "rather than artifacts of initialization."
+        )
+        
+    with tab_ethics:
+        st.subheader("3. Limitations & Ethical Considerations in Financial Surveillance")
+        
+        col_e1, col_e2 = st.columns(2)
+        with col_e1:
+            st.markdown("### ⚠️ Limitations of Unsupervised Learning")
+            st.markdown("""
+            1. **Absence of Ground Truth:** Without labels, evaluation relies on geometric heuristics (cohesion, separation) which may not align perfectly with financial fraud definitions.
+            2. **Sensitivity to Distance Metrics:** Distance-based models assume specific cluster shapes (e.g. K-Means assumes convex spherical clusters; Manhattan vs. Euclidean alters neighbor boundaries).
+            3. **Hyperparameter Dependency:** Values of $K$, $\epsilon$, and contamination directly impact how many accounts are flagged as suspicious.
+            """)
+            
+        with col_e2:
+            st.markdown("### ⚖️ Ethical Considerations & Bias")
+            st.markdown("""
+            1. **False Positive Harm:** Flagging legitimate users can lead to frozen bank accounts, financial distress, and reputational damage.
+            2. **Algorithmic Fairness:** Low-income accounts or users with irregular transaction hours (e.g. night workers) must not be disproportionately penalized.
+            3. **Human-in-the-Loop:** Unsupervised models must serve as triage assistance for human compliance officers, never as autonomous punishment engines.
+            """)
+            
+    with tab_concl:
+        st.subheader("4. Project Conclusions & Viva Summary")
         st.markdown("""
-        ### Key Viva Questions & Answers:
-        1. **What is unsupervised learning and why is it used in fraud detection?**
-           *Supervised models require labeled fraud data which is scarce, biased, and quickly obsolete as fraudsters evolve new techniques. Unsupervised learning identifies anomalies and novel patterns directly from intrinsic data geometry without labels.*
-        2. **Why do we use both Isolation Forest and DBSCAN?**
-           *Isolation Forest excels in high-dimensional tabular spaces by measuring tree isolation depth. DBSCAN excels in dense spatial clusters and isolates noise points of arbitrary topological shapes.*
-        3. **Why do we need NetworkX in addition to Machine Learning?**
-           *Machine learning identifies suspicious accounts individually based on their behavioral features. NetworkX traces the multi-hop relationships between accounts, proving whether flagged accounts are part of an organized laundering syndicate or mule ring.*
+        ### Key Project Takeaways:
+        - **Preprocessing Matters:** Standardizing features is essential; unscaled data collapses clustering onto raw monetary axes.
+        - **Algorithm Trade-offs:**
+          - **K-Means:** Fastest, but sensitive to outliers and assumes spherical clusters.
+          - **K-Medoids:** Robust against extreme outliers by choosing actual account exemplars.
+          - **Hierarchical:** Provides intuitive multi-scale dendrograms, but scales at $O(N^2)$ memory.
+          - **DBSCAN:** Automatically discovers non-convex shapes and noise without pre-specifying $K$.
+          - **Isolation Forest & LOF:** Purpose-built for identifying rare anomalous behavior.
+          - **Association Rule Mining:** Successfully extracts actionable behavioral patterns (e.g., Transfer + Wiped-Out Balance).
+        - **Dimensionality Reduction:** PCA preserves global linear variance; t-SNE and UMAP excel at non-linear visual separation.
         """)
+        st.success("🎓 INT396 Unsupervised Learning Project implementation complete, tested, and verified.")

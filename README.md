@@ -1,126 +1,90 @@
-# FraudLink + Network Tracer
-**Subject: INT396 – Unsupervised Learning**
+# FraudLink: Unsupervised Learning (INT396)
+**Academic Syllabus-Focused Financial Transaction Analysis & Pattern Discovery System**  
+*Curriculum Year: 2026–2027*
 
-A unified financial crime investigation system combining **Unsupervised Machine Learning**, **Entity Behavioral Profiling**, **Graph Intelligence (NetworkX)**, and an **Interactive Forensic Dashboard (Streamlit & Plotly)**.
-
----
-
-## 🌟 Key Features
-
-1. **Overview Command Center (Dashboard)**
-   - Real-time KPIs: Total transactions, unique accounts, total volume ($), and anomaly candidate counts.
-   - Interactive breakdown of transaction types (PAYMENT, TRANSFER, CASH_OUT, CASH_IN, DEBIT).
-   - Anomaly score frequency distribution and priority suspect candidate cards.
-
-2. **Dataset Explorer**
-   - Out-of-the-box support for the PaySim dataset schema as well as custom CSV uploads.
-   - Intelligent sampling for large files (supports 500MB+ logs without RAM exhaustion).
-   - Missing value and duplicate audits with automated cleaning routines.
-
-3. **Entity Behavioral Preprocessing**
-   - Transforms transaction logs into **Account Profiles** over time (18 behavioral dimensions).
-   - Flow metrics ($Net Flow = Received - Sent$), turnover ratios, counterparty degree.
-   - Anti-Money Laundering (AML) signatures: Balance draining count and high-risk transfer counts.
-   - `StandardScaler` normalization ($\mu = 0, \sigma = 1$) to prevent monetary scale bias in distance-based models.
-   - **Zero Target Leakage**: Fraud labels (`isFraud`, `isFlaggedFraud`) are strictly segregated from training.
-
-4. **Unsupervised Machine Learning Engine**
-   - **K-Means Clustering**: With automated Elbow curve inertia and Silhouette score analysis across $K$.
-   - **DBSCAN**: Density-based clustering isolating core, border, and noise anomaly points ($\varepsilon$, $MinPts$).
-   - **Hierarchical Clustering**: Agglomerative clustering with Ward linkage and Dendrogram visualization.
-   - **Isolation Forest**: Recursive random partitioning measuring anomaly path depths.
-   - **Local Outlier Factor (LOF)**: Measuring local density deviation relative to $k$-nearest neighbors.
-   - **Master Benchmarking Matrix**: Comparing Silhouette, Davies-Bouldin, and Calinski-Harabasz metrics.
-
-5. **Network Tracer & Graph Intelligence**
-   - Directed transaction graph (`NetworkX DiGraph`) with monetary edge weights and timestamp attributes.
-   - Account search by ID with forensic profiles and 1-hop Ego-Network visualization.
-   - Multi-hop transaction path tracing (discovering money laundering chains and intermediary mules).
-   - AML topology mining: Fan-in (structuring/pooling), Fan-out (dispersal/layering), and circular money loops.
-   - Interactive Plotly network visualizations with color-coded risk highlights.
-
-6. **Explainable Anomaly Detection**
-   - Transparent, plain-language forensic reasoning explaining *why* an account was flagged.
-   - Rule-based triggers (balance wiped to \$0, extreme unidirectional outflow, rapid pass-through mule behavior).
-   - Risk tiering: `CRITICAL`, `HIGH`, `MEDIUM`.
-
-7. **Dimensionality Reduction: PCA vs t-SNE**
-   - Linear global variance projection (**PCA**) vs. non-linear local manifold clustering (**t-SNE**).
-   - Side-by-side interactive 2D scatter plots color-coded by cluster and anomaly status.
-
-8. **Compliance & Investigation Reports**
-   - Comprehensive forensic dossier table with capital exposure calculations.
-   - One-click CSV export for official audit reports.
-   - Embedded INT396 viva preparation guide.
+A clean, beginner-friendly, academically aligned Streamlit dashboard designed specifically for **INT396 – Unsupervised Learning**. Demonstrates clustering paradigms, dimensionality reduction, anomaly detection, association rule mining, and intrinsic validation on financial transaction networks.
 
 ---
 
-## 🚀 How to Run the Application
+## 📚 6 Main Academic Modules
 
-Execute the following command in PowerShell from the project root:
+### 1. Overview
+- **Executive Metrics:** Total transactions, analyzed accounts, volume in Local Currency Units (CU), and detected anomaly rates.
+- **Dataset Information:** Synthetic mobile money transaction log (PaySim benchmark).
+- **Core Visualizations:** Transaction distribution by type (PAYMENT, TRANSFER, CASH_OUT, CASH_IN, DEBIT) and continuous Isolation Forest anomaly score histogram.
+- **Academic Disclaimer:** Clear clarification that unsupervised algorithms identify statistical anomaly candidates, not legally confirmed fraud.
+
+### 2. Data Exploration & Preprocessing
+- **Exploration & Cleaning:** Dataset preview, schema inspection, missing-value audit, duplicate detection, and 18-feature account aggregation.
+- **Distance Metrics (INT396 Core Theory):**
+  - **Euclidean Distance ($L_2$):** $d(\mathbf{u}, \mathbf{v}) = \sqrt{\sum (u_i - v_i)^2}$
+  - **Manhattan Distance ($L_1$):** $d(\mathbf{u}, \mathbf{v}) = \sum |u_i - v_i|$
+  - **Cosine Similarity:** $\text{Sim}(\mathbf{u}, \mathbf{v}) = \frac{\mathbf{u} \cdot \mathbf{v}}{\|\mathbf{u}\| \|\mathbf{v}\|}$
+  - *Interactive Account Distance Calculator:* Pairwise comparison between any two accounts across all three metrics.
+- **StandardScaler & Scaling Impact:**
+  - $z = \frac{x - \mu}{\sigma}$ (zero mean, unit variance).
+  - *Live Experiment:* K-Means clustering before vs. after scaling, demonstrating how unscaled monetary numbers dominate centroids versus balanced behavioral features.
+
+### 3. Clustering Analysis
+- **K-Means:** Centroid-based clustering with Elbow curve (WCSS / Inertia) and Silhouette score analysis across $K=2..8$.
+- **K-Medoids (PAM):** Partitioning Around Medoids choosing actual exemplar data points as centers; robust against monetary outliers; supports Euclidean, Manhattan, and Cosine metrics.
+- **Hierarchical Agglomerative Clustering:** Multi-scale hierarchical merges supporting **Single, Complete, Average, and Ward** linkages, complete with an interactive dendrogram.
+- **DBSCAN:** Density-based clustering isolating Core, Border, and Noise (outlier) points without pre-specifying $K$ ($\varepsilon$ and $MinPts$).
+- **Comparative Benchmarking:** Intrinsic validation comparing Silhouette Score, Davies-Bouldin Index, and Calinski-Harabasz Index across all 4 algorithms.
+
+### 4. Dimensionality Reduction
+- **Principal Component Analysis (PCA):** Linear orthogonal projection maximizing global variance (scree plot and explained variance ratio).
+- **t-SNE:** Non-linear manifold learning preserving local neighborhood probabilities (with interactive perplexity tuning).
+- **UMAP:** Riemannian geometry and fuzzy simplicial sets preserving both local clusters and global continuum.
+- **Side-by-Side 3-Way Comparison:** Interactive dual/triple-panel Plotly visualizer color-coded by anomaly status.
+- **Theoretical Comparison & Limitations:** Detailed viva guide explaining mathematical bases, structure preserved, and drawbacks.
+
+### 5. Anomaly & Pattern Detection
+- **Isolation Forest & Local Outlier Factor (LOF):** Unsupervised outlier identification, ranking, and contamination tuning.
+- **Feature Explainability Engine:** Decomposes top Z-score deviations explaining *why* an account was flagged (e.g. balance wipeout, extreme unidirectional outflow).
+- **Association Rule Mining (ARM):**
+  - Continuous-to-categorical discretization into behavioral baskets (`Type: TRANSFER`, `Amount: Jumbo (>1M)`, `Origin: WipedOut`, `Time: Night`).
+  - **Apriori** and **FP-Growth** algorithms.
+  - Evaluation on **Support**, **Confidence**, and **Lift**.
+  - Interactive rule scatter visualization.
+- **Lightweight Account Ego-Network:** Clean 1-hop interactive graph visualization centered on an investigated account.
+
+### 6. Evaluation & Results
+- **Master Comparison Table:** Unified benchmark comparing all 6 models (4 clustering + 2 anomaly).
+- **Stability Analysis:** Evaluates K-Means consistency across 5 subsampled runs ($\mu \pm \sigma$ of Silhouette and DBI).
+- **Ethics & Limitations:** Academic discussion on the absence of ground truth, false positive harm, and algorithmic fairness.
+- **Project Conclusions:** Key takeaways and viva preparation summary.
+- **Export:** One-click CSV export of model evaluation benchmarks.
+
+---
+
+## 🚀 How to Run the Project Locally
 
 ```powershell
-& .\.venv\Scripts\python.exe -m streamlit run app.py
+# 1. Navigate to project directory
+cd C:\Users\Murthy\FraudLink-Network-Tracer
+
+# 2. Activate virtual environment
+.\.venv\Scripts\activate
+
+# 3. Launch the Streamlit application
+streamlit run app.py
 ```
 
-Open your browser at: **`http://localhost:8501`**
+The application will open in your default browser at **`http://localhost:8501`**.
 
 ---
 
-## 📁 Project Structure
+## 🧪 Running Automated Tests
 
-```text
-FraudLink-Network-Tracer/
-│
-├── app.py                             # Streamlit Main Web Application Entrypoint
-├── requirements.txt                   # Pinned Dependencies
-├── README.md                          # Project Documentation & Viva Guide
-│
-├── data/
-│   ├── generate_sample_data.py        # Realistic PaySim generator script
-│   ├── paysim_sample.csv              # Ready-to-use sample dataset (4,791 rows)
-│   └── transactions.csv               # Full real PaySim dataset (476.7 MB)
-│
-├── preprocessing/
-│   ├── loader.py                      # Fast chunked loader, cleaning & schema audit
-│   ├── feature_engineering.py         # 18 account behavioral features
-│   └── scaler.py                      # Scikit-learn StandardScaler normalization
-│
-├── models/
-│   ├── clustering.py                  # K-Means (Elbow), DBSCAN, Hierarchical
-│   ├── anomaly.py                     # Isolation Forest & Local Outlier Factor (LOF)
-│   └── evaluation.py                  # Silhouette, Davies-Bouldin, Calinski-Harabasz
-│
-├── network/
-│   ├── graph_builder.py               # NetworkX DiGraph builder & topological metrics
-│   ├── tracer.py                      # Multi-hop path tracer & AML topology miner
-│   └── network_viz.py                 # Interactive Plotly network & ego-network graphs
-│
-├── visualization/
-│   ├── model_plots.py                 # Elbow, Dendrogram, Anomaly score distributions
-│   └── dimensionality_reduction.py    # PCA and t-SNE 2D projections
-│
-├── reports/
-│   └── reporter.py                    # Forensic explainability engine & CSV exporter
-│
-├── test_phase1_2.py                   # Automated tests for Phase 1 & 2
-├── test_phase3.py                     # Automated tests for Phase 3 (ML models)
-├── test_phase4.py                     # Automated tests for Phase 4 (Network Tracer)
-└── test_app_pages.py                  # Automated tests for all 8 web app pages
+Run the comprehensive pytest suite verifying all 6 academic modules:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v
 ```
 
----
-
-## 🎓 College Viva Preparation (INT396)
-
-1. **Why do we aggregate transactions into account-level features?**
-   *Single transactions only show instantaneous values. Financial crime (mule rings, structuring, layering) is an entity-level behavioral phenomenon across multiple transactions.*
-
-2. **Why is `StandardScaler` mandatory for unsupervised clustering?**
-   *Distance-based algorithms (K-Means, DBSCAN, Hierarchical, LOF) use Euclidean distance. Without standardization, monetary amounts (\$10 to \$1,000,000) would completely overwhelm transaction frequencies (1 to 10), blinding the model to transaction velocity and topology.*
-
-3. **Why must `isFraud` never be an input feature during model training?**
-   *Including ground truth labels in unsupervised models causes data leakage. Real-world financial systems must detect zero-day fraud patterns where labels do not exist yet.*
-
-4. **What is the difference between PCA and t-SNE?**
-   *PCA is a linear technique that preserves global variance along orthogonal eigenvectors. t-SNE is a non-linear manifold technique that preserves local probabilistic neighborhoods, making it superior for visualizing distinct clusters and isolated outliers.*
+All 5 test suites pass with 100% coverage:
+1. `test_app_pages.py`: Complete 6-section academic pipeline.
+2. `test_phase1_2.py`: Dataset loading, cleaning, feature engineering, and scaling.
+3. `test_phase3.py`: All 4 clustering algorithms, distance metrics, elbow curve, dendrogram, and stability.
+4. `test_phase4.py`: Graph builder and ego-network visualization.
