@@ -88,3 +88,9 @@ All 5 test suites pass with 100% coverage:
 2. `test_phase1_2.py`: Dataset loading, cleaning, feature engineering, and scaling.
 3. `test_phase3.py`: All 4 clustering algorithms, distance metrics, elbow curve, dendrogram, and stability.
 4. `test_phase4.py`: Graph builder and ego-network visualization.
+
+---
+
+## 🌐 Live Streamlit Cloud Deployment
+**Public Deployment URL:** [https://fraudlink-network-tracer-bcjgt3jvlqhrixx4fxpcqg.streamlit.app/](https://fraudlink-network-tracer-bcjgt3jvlqhrixx4fxpcqg.streamlit.app/)
+
