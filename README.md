@@ -91,6 +91,21 @@ All 5 test suites pass with 100% coverage:
 
 ---
 
+## 🎓 College Viva Preparation (INT396)
+
+1. **Why do we aggregate transactions into account-level features?**
+   *Single transactions only show instantaneous values. Financial crime (mule rings, structuring, layering) is an entity-level behavioral phenomenon across multiple transactions.*
+
+2. **Why is `StandardScaler` mandatory for unsupervised clustering?**
+   *Distance-based algorithms (K-Means, DBSCAN, Hierarchical, LOF) use Euclidean distance. Without standardization, monetary amounts (\$10 to \$1,000,000) would completely overwhelm transaction frequencies (1 to 10), blinding the model to transaction velocity and topology.*
+
+3. **Why must `isFraud` never be an input feature during model training?**
+   *Including ground truth labels in unsupervised models causes data leakage. Real-world financial systems must detect zero-day fraud patterns where labels do not exist yet.*
+
+4. **What is the difference between PCA, t-SNE, and UMAP?**
+   *PCA is a linear technique that preserves global variance along orthogonal eigenvectors. t-SNE is a non-linear manifold technique that preserves local probabilistic neighborhoods. UMAP preserves both local clusters and global continuum while scaling faster.*
+
+---
+
 ## 🌐 Live Streamlit Cloud Deployment
 **Public Deployment URL:** [https://fraudlink-network-tracer-bcjgt3jvlqhrixx4fxpcqg.streamlit.app/](https://fraudlink-network-tracer-bcjgt3jvlqhrixx4fxpcqg.streamlit.app/)
-
