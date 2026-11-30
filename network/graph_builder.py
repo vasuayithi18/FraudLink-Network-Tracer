@@ -25,7 +25,9 @@ def build_transaction_graph(
     min_amount: float = 0.0,
     txn_types: Optional[List[str]] = None,
     time_range: Optional[tuple] = None,
-    max_edges: int = 3000
+    max_edges: int = 3000,
+    anomaly_accounts: Optional[Set[str]] = None,
+    **kwargs
 ) -> nx.DiGraph:
     """
     Construct a directed transaction graph from a DataFrame of transactions.
@@ -38,6 +40,8 @@ def build_transaction_graph(
         Account IDs flagged as anomaly candidates by Phase 3 ML models.
     anomaly_scores : dict of str -> float, optional
         Mapping from account_id to continuous anomaly score in [0.0, 1.0].
+    anomaly_accounts : set of str, optional
+        Alias for anomaly_candidates.
     min_amount : float
         Filter: only include transactions with amount >= min_amount.
     txn_types : list of str, optional
@@ -52,6 +56,9 @@ def build_transaction_graph(
     nx.DiGraph
         Enriched directed network graph.
     """
+    if anomaly_candidates is None and anomaly_accounts is not None:
+        anomaly_candidates = anomaly_accounts
+        
     df_filtered = df.copy()
     
     # 1. Apply Filtering for Performance & Focused Analysis

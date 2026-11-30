@@ -220,6 +220,19 @@ df_tx, clean_audit = get_cached_raw_data(source_choice, uploaded_bytes, sample_s
 raw_features_df, scaled_df, ground_truth, feature_cols = get_cached_account_features(df_tx)
 core_results = get_cached_core_models(scaled_df.values)
 
+# Safely extract Isolation Forest predictions at application level for all pages
+iso_res = core_results.get("Isolation Forest", {})
+iso_flags = iso_res.get("flags", np.array([]))
+iso_scores = iso_res.get("scores", np.array([]))
+
+# Ensure robust mapping from model predictions to account identifiers
+if len(iso_flags) == len(scaled_df):
+    anomaly_candidate_ids = set(scaled_df.index[iso_flags == -1])
+    anomaly_scores_map = dict(zip(scaled_df.index, iso_scores))
+else:
+    anomaly_candidate_ids = set()
+    anomaly_scores_map = {}
+
 
 # ==============================================================================
 # 1. OVERVIEW
@@ -818,11 +831,41 @@ elif selected_page == "5. Anomaly & Pattern Detection":
             "Cyan nodes represent normal counter-parties, Red nodes represent anomaly candidates."
         )
         
-        G = build_transaction_graph(df_tx, anomaly_accounts=set(scaled_df.index[iso_flags == -1]))
-        target_account = st.selectbox("Select Central Account to Inspect:", list(scaled_df.index[:60]), index=0)
-        
-        fig_net = create_ego_network_plotly(G, target_account, max_neighbors=15)
-        st.plotly_chart(fig_net, width="stretch")
+        if df_tx is None or df_tx.empty:
+            st.warning("⚠️ Transaction dataset is empty. Cannot construct network graph.")
+        else:
+            try:
+                G = build_transaction_graph(
+                    df_tx,
+                    anomaly_candidates=anomaly_candidate_ids,
+                    anomaly_scores=anomaly_scores_map
+                )
+                
+                if G.number_of_nodes() == 0:
+                    st.warning("⚠️ No valid transaction relationships could be built from the current dataset sample.")
+                else:
+                    # Prioritize flagged anomaly candidates that exist in the network
+                    anomaly_in_graph = [acc for acc in scaled_df.index if acc in anomaly_candidate_ids and G.has_node(acc)]
+                    other_accounts = [acc for acc in G.nodes() if acc not in anomaly_candidate_ids]
+                    selectable_accounts = anomaly_in_graph + other_accounts
+                    
+                    if selectable_accounts:
+                        target_account = st.selectbox(
+                            "Select Central Account to Inspect:",
+                            selectable_accounts[:80],
+                            index=0,
+                            format_func=lambda acc: f"🚨 {acc} (Anomaly Candidate)" if acc in anomaly_candidate_ids else f"👤 {acc} (Normal Account)"
+                        )
+                        
+                        if G.degree(target_account) == 0:
+                            st.info(f"Account '{target_account}' has no direct transaction connections in this sample.")
+                        else:
+                            fig_net = create_ego_network_plotly(G, target_account, max_neighbors=15)
+                            st.plotly_chart(fig_net, width="stretch")
+                    else:
+                        st.info("No active accounts available for network visualization.")
+            except Exception as e:
+                st.error(f"Error constructing network visualization: {str(e)}")
 
 
 # ==============================================================================
